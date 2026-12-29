@@ -1,0 +1,1063 @@
+@font-face {
+  font-family: Anton;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/anton.woff2') format('woff2');
+}
+#home,
+dialog {
+  --gold: #ffbc39;
+  --blue: var(--gold);
+  color: #faf9f4;
+  --line: 1px solid #ecf0f341;
+}
+#home {
+  --gutter: clamp(26px, 5.6vw, 144px);
+  --end: clamp(12px, 3.4vh, 46px);
+  --wide: clamp(310px, 31.4vw, 546px);
+  --chip: clamp(28px, 2.8vw, 52px);
+  background:
+    linear-gradient(90deg, #050608f5 0%, #07080aec 12%, #06080cbb 26%, #05060800 50%),
+    linear-gradient(0deg, #030609f5 0%, #04070be3 10%, transparent 30%, transparent 76%, #030508cf 100%);
+}
+#home :focus-visible,
+dialog :focus-visible {
+  outline: 3px solid white;
+  outline-offset: 2px;
+}
+#home button {
+  touch-action: manipulation;
+  letter-spacing: 0.025em;
+}
+#home .icon {
+  stroke-width: 1.8;
+}
+#home header,
+#home nav,
+#home footer,
+#mode,
+#bikePaint,
+#swatches,
+#matchPaint {
+  display: flex;
+  align-items: center;
+}
+#home header,
+#home footer {
+  position: absolute;
+  left: var(--gutter);
+  right: var(--gutter);
+  justify-content: space-between;
+}
+#home header {
+  top: var(--end);
+}
+#home nav {
+  gap: clamp(3px, 0.55vw, 12px);
+}
+#home nav button {
+  min-height: 44px;
+  min-width: 44px;
+}
+#home #friends:hover,
+#learn:hover {
+  background: #fff1ce18;
+  border-color: var(--gold);
+  color: var(--gold);
+}
+#friends .icon,
+#profile .icon {
+  color: var(--gold);
+}
+#home #profile {
+  gap: 9px;
+  font-size: 16px;
+}
+#profile .edit {
+  color: #ccd1d6;
+}
+#myName {
+  max-width: min(15vw, 170px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#title {
+  position: absolute;
+  width: var(--wide);
+  left: var(--gutter);
+  top: 49.6%;
+  transform: translateY(-50%);
+}
+h1 {
+  margin: 0 0 clamp(18px, 4vh, 58px) -1%;
+  width: min(98%, 52vh);
+}
+.wordmark {
+  display: block;
+  width: 100%;
+  fill: #fcfbf5;
+  font:
+    400 108px/1 Anton,
+    Impact,
+    sans-serif;
+}
+.wordmark .gold {
+  fill: var(--gold);
+}
+.choose {
+  width: 100%;
+  border-top: var(--line);
+}
+.venue > svg {
+  width: clamp(36px, 3.8vw, 76px);
+}
+.mapRow {
+  display: flex;
+  border-bottom: var(--line);
+  height: clamp(44px, 6.3vh, 72px);
+}
+#pickMap {
+  flex: 1;
+  justify-content: flex-start;
+  padding: 0 12px;
+}
+#pickMap strong,
+#bladeRole {
+  text-transform: uppercase;
+  font:
+    800 clamp(17px, 1.45vw, 24px)/1 'Barlow Condensed',
+    sans-serif;
+}
+#pickMap small {
+  color: var(--gold);
+  text-transform: uppercase;
+}
+#pickMap span {
+  color: #c2c7ca;
+  margin-left: auto;
+}
+#bladeRole {
+  color: var(--gold);
+  border-left: var(--line);
+  padding: 0 10px;
+}
+.mapRow button:hover {
+  background: #ffffff0b;
+}
+#bladeRole .icon {
+  width: 17px;
+}
+#pickEvent {
+  background: #ffffff08;
+}
+#mode {
+  height: clamp(44px, 6.3vh, 72px);
+  border-bottom: var(--line);
+  justify-content: space-between;
+}
+#pickEvent:hover {
+  background: #ffffff0b;
+}
+#select {
+  flex: 1;
+  font:
+    800 clamp(18px, 1.58vw, 28px)/1 'Barlow Condensed',
+    sans-serif;
+  white-space: nowrap;
+}
+#mode .icon {
+  width: 21px;
+  height: 21px;
+}
+#pickEvent > .icon:last-child {
+  color: #c2c7ca;
+}
+#pickEvent,
+#content .eventList button {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  padding: clamp(9px, 1.35vh, 18px) 12px;
+  gap: 14px;
+  border-bottom: var(--line);
+}
+#pickEvent span,
+.eventList span {
+  flex: 1;
+}
+#pickEvent .icon:first-child,
+.eventList .icon,
+#select .icon {
+  color: var(--gold);
+}
+#pickEvent b,
+.eventList b {
+  font: 800 clamp(21px, 1.72vw, 28px)/1 'Barlow Condensed';
+  text-transform: uppercase;
+}
+#pickEvent small,
+.eventList small {
+  display: block;
+  margin-top: 4px;
+  color: #cdd3d9;
+  font:
+    500 clamp(14px, 1.06vw, 18px)/1.2 Barlow,
+    sans-serif;
+  letter-spacing: 0.005em;
+  text-transform: none;
+}
+.startRow {
+  display: grid;
+  grid-template-columns: 1.26fr 1fr;
+  gap: clamp(10px, 1.25vw, 25px);
+  margin-top: clamp(17px, 3.3vh, 40px);
+}
+#home #play {
+  position: relative;
+  isolation: isolate;
+  color: #120e08;
+  height: clamp(56px, 8.6vh, 98px);
+  padding: 0 12%;
+  justify-content: space-between;
+  text-transform: uppercase;
+  font:
+    800 clamp(23px, 2.65vw, 48px)/1 'Barlow Condensed',
+    sans-serif;
+  font-style: italic;
+  text-align: left;
+}
+#play::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--gold);
+  transform: skewX(-11deg);
+  transition: background 0.15s;
+}
+#play:hover::before {
+  background: #ffda76;
+}
+#play svg {
+  fill: currentColor;
+  width: clamp(24px, 2.1vw, 38px);
+  flex-shrink: 0;
+}
+#home #learn {
+  font:
+    700 clamp(15px, 1.18vw, 20px)/1.1 Barlow,
+    sans-serif;
+  gap: 9px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  border-bottom: 2px solid #ffffff50;
+  background: #edeff508;
+}
+#learn .icon {
+  color: var(--gold);
+}
+#paintBar {
+  position: absolute;
+  left: 69%;
+  bottom: 15.4%;
+  transform: translateX(-50%);
+  text-shadow: 0 1px 5px #000;
+}
+#bikePaint {
+  gap: 21px;
+}
+.paintLabel {
+  display: grid;
+  gap: 4px;
+}
+#paintBar small {
+  white-space: nowrap;
+  color: #e4e4e4;
+  letter-spacing: 0.12em;
+}
+#paintName {
+  font: 800 20px/1 'Barlow Condensed';
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--side0), white 25%);
+}
+#swatches button {
+  width: var(--chip);
+  height: max(44px, var(--chip));
+}
+#swatches button::before {
+  content: '';
+  transform: skewX(-12deg);
+  width: 72%;
+  height: 55%;
+  background: var(--swatch);
+  box-shadow: 0 2px 8px #000a;
+  transition: transform 0.15s;
+}
+#swatches button[aria-pressed='true']::before {
+  outline: 2px solid white;
+  outline-offset: 2px;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--swatch) 50%, transparent);
+  transform: skewX(-12deg) scaleY(1.16);
+}
+#swatches button:hover::before {
+  transform: skewX(-12deg) translateY(-3px);
+}
+#matchPaint {
+  gap: 12px;
+  white-space: nowrap;
+  min-height: 44px;
+}
+#matchPaint b {
+  font: 800 21px 'Barlow Condensed';
+  text-transform: uppercase;
+}
+#matchPaint span {
+  font-size: 13px;
+  color: #cbd0d6;
+}
+#home footer {
+  bottom: var(--end);
+  justify-content: flex-start;
+  padding-top: clamp(8px, 1.5vh, 24px);
+  gap: clamp(24px, 2.6vw, 60px);
+  border-top: var(--line);
+}
+#home footer button {
+  height: 42px;
+  font-size: clamp(15px, 1.15vw, 19px);
+  color: #e2e3e3;
+}
+#home footer button:hover {
+  color: var(--gold);
+}
+#home footer .icon {
+  width: 19px;
+  height: 19px;
+}
+#home #inspect {
+  margin-left: auto;
+}
+#inspect .icon,
+#records .icon {
+  color: var(--gold);
+}
+dialog {
+  border-radius: 4px;
+  background: #101216;
+  box-shadow:
+    0 22px 90px #0009,
+    inset 0 0 0 1px #b3e7ff26;
+}
+dialog h2 {
+  font:
+    400 29px/1.1 Anton,
+    sans-serif;
+  letter-spacing: 0.025em;
+}
+#content button:not(.primary),
+#cancelName,
+#identity .nameActions button:not(.primary) {
+  background: #21252b;
+  border-radius: 3px;
+}
+#content button.selected,
+#content .eventList button[aria-pressed='true'] {
+  background: #342915;
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+#content .eventList button {
+  text-transform: none;
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 12px;
+}
+#content .eventList button:hover {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+#content button.primary,
+#identity .nameActions .primary {
+  border-radius: 2px;
+  background: var(--gold);
+  color: #110f09;
+  box-shadow: none;
+}
+#content button.primary:hover,
+#identity .nameActions .primary:hover {
+  background: #ffd475;
+}
+#randomName {
+  min-height: 40px;
+  color: var(--gold);
+  letter-spacing: 0;
+}
+#randomName .icon {
+  width: 18px;
+}
+#randomName:hover {
+  color: white;
+}
+@media (max-width: 980px) {
+  #home {
+    --gutter: 4vw;
+  }
+  #profile .edit {
+    display: none;
+  }
+  #home #profile {
+    font-size: 14px;
+  }
+  #bikePaint {
+    flex-direction: column;
+    gap: 0;
+  }
+  .paintLabel {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  #paintName {
+    font-size: 16px;
+  }
+}
+@media (max-width: 840px) {
+  #myName {
+    display: none;
+  }
+  #home header {
+    left: 3vw;
+    right: 3vw;
+  }
+  #home nav {
+    gap: 0;
+  }
+  #home footer {
+    gap: 22px;
+  }
+}
+@media (max-height: 600px) and (min-aspect-ratio: 1/1) {
+  #home {
+    --end: 1.6vh;
+    --wide: clamp(268px, 36vw, 360px);
+    --gutter: 4vw;
+  }
+  #home nav button {
+    min-height: 38px;
+    min-width: 38px;
+  }
+  h1 {
+    width: min(88%, 39vh);
+    margin-bottom: 2.4vh;
+  }
+  #mode {
+    height: 40px;
+  }
+  #pickEvent {
+    padding: 8px;
+  }
+  #pickEvent b {
+    font-size: 19px;
+  }
+  #pickEvent small {
+    font-size: 13px;
+  }
+  .startRow {
+    margin-top: 12px;
+  }
+  #home #play {
+    height: 46px;
+    padding-inline: 10%;
+    font-size: 24px;
+  }
+  #home #learn {
+    font-size: 14px;
+  }
+  #home footer {
+    padding-top: 0;
+  }
+  #home footer button {
+    height: 36px;
+    font-size: 14px;
+  }
+  #paintBar {
+    bottom: 12%;
+  }
+  .paintLabel {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  #home nav button {
+    min-width: 38px;
+    min-height: 40px;
+  }
+  #home footer {
+    gap: 12px;
+  }
+  #home footer button {
+    font-size: 13px;
+    gap: 5px;
+  }
+  #home footer .icon {
+    width: 16px;
+  }
+}
+@media (max-width: 465px) {
+  #home #full {
+    display: none;
+  }
+  #home header {
+    left: 5vw;
+    right: 4vw;
+  }
+  #home nav button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  #home footer {
+    gap: 0;
+    justify-content: space-between;
+  }
+  #home footer button {
+    flex-direction: column;
+    min-width: 52px;
+    gap: 2px;
+    height: 46px;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #home {
+    --end: 1.5vh;
+    --wide: min(89vw, 470px);
+    --chip: min(9.1vw, 44px);
+    background: linear-gradient(
+      0deg,
+      #050609 0%,
+      #04060af7 30%,
+      #04070bd9 43%,
+      transparent 55%,
+      transparent 74%,
+      #030407c9 94%
+    );
+  }
+  #title {
+    display: contents;
+  }
+  h1,
+  .choose,
+  #paintBar {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+  }
+  h1 {
+    top: max(59px, 8vh);
+    width: min(39vw, 26vh);
+  }
+  .choose {
+    bottom: max(10vh, 66px);
+    width: var(--wide);
+  }
+  .startRow {
+    margin-top: 1.7vh;
+  }
+  #home #play {
+    height: clamp(48px, 7.2vh, 72px);
+    padding: 0 10%;
+  }
+  #mode {
+    height: clamp(42px, 6vh, 62px);
+  }
+  #pickEvent {
+    padding: 1.35vh 9px;
+    gap: 10px;
+  }
+  #pickEvent b {
+    font-size: 20px;
+  }
+  #pickEvent small {
+    font-size: 14px;
+  }
+  #paintBar {
+    bottom: calc(max(10vh, 66px) + clamp(42px, 6vh, 62px) + clamp(48px, 7.2vh, 72px) + 4.4vh + 116px);
+  }
+  #bikePaint {
+    flex-direction: column;
+    gap: 0;
+  }
+  .paintLabel {
+    display: none;
+  }
+  #home footer {
+    padding-top: 3px;
+  }
+}
+@media (max-height: 535px) {
+  #pickEvent small {
+    display: none;
+  }
+  #pickEvent {
+    min-height: 38px;
+    padding: 4px 8px;
+  }
+}
+@media (max-height: 365px) and (min-aspect-ratio: 1/1) {
+  h1 {
+    width: min(62%, 36vh);
+    margin-bottom: 6px;
+  }
+  #home #play {
+    height: 41px;
+  }
+  #home footer button {
+    height: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #home *,
+  #home *::before {
+    transition: none !important;
+  }
+}
+
+#turntable {
+  position: absolute;
+  inset: 21% 3% 23% 40%;
+  touch-action: none;
+  cursor: grab;
+}
+#turntable:active {
+  cursor: grabbing;
+}
+@media (max-aspect-ratio: 1/1) {
+  #turntable {
+    inset: 21% 1% 51%;
+  }
+}
+.ruleBook details {
+  border-top: var(--line);
+}
+.ruleBook summary {
+  cursor: pointer;
+  padding: 0.6em 0;
+  font-weight: bold;
+}
+.ruleBook summary:hover,
+.ruleBook details[open] summary {
+  color: var(--gold);
+}
+.ruleBook p {
+  margin: 0 0 0.9em;
+  line-height: 1.35;
+}
+
+.venue {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.6vw, 27px);
+}
+#github {
+  display: grid;
+  place-items: center;
+  position: relative;
+  color: white;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+#github > span {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  padding: 9px 14px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #090a0b;
+  background: var(--gold);
+  font-size: 16px;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(3px);
+  transition:
+    opacity 0.12s,
+    transform 0.12s;
+}
+#github:is(:focus, :hover) {
+  color: var(--gold);
+}
+#github:is(:focus, :hover) > span {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+}
+#dialog:has(.tracks) {
+  width: min(560px, 94vw);
+}
+#content .tracks button {
+  display: flex;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 16px;
+  margin: 0;
+  padding: 12px 10px;
+  text-transform: none;
+  border-radius: 0;
+  background: transparent;
+  border-top: var(--line);
+}
+#content .tracks button[aria-pressed='true'] {
+  background: #392917;
+  box-shadow: inset 3px 0 var(--gold);
+}
+.tracks button svg {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+}
+.tracks b {
+  font:
+    800 22px/1 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.tracks small {
+  display: block;
+  letter-spacing: 0;
+  font-size: 15px;
+  color: #d7dde3;
+  margin-top: 3px;
+  line-height: 1.22;
+  font-weight: 500;
+}
+.tracks em {
+  font-size: 12px;
+  color: var(--gold);
+  font-style: normal;
+  margin-left: 9px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+@media (max-width: 980px) {
+  .venue {
+    gap: 6px;
+  }
+}
+@media (max-width: 780px) {
+  #home footer {
+    gap: clamp(6px, 2vw, 16px);
+  }
+  #home #inspect {
+    margin-left: auto;
+  }
+}
+@media (max-width: 580px) {
+  #home footer {
+    justify-content: space-between;
+    gap: 0;
+  }
+  #home #inspect {
+    margin: 0;
+  }
+  .tracks button svg {
+    width: 40px;
+    height: 40px;
+  }
+  #dialog:has(.tracks) .panel {
+    padding: 16px;
+  }
+  #content .tracks button {
+    padding: 12px 8px;
+    gap: 9px;
+  }
+  #home footer button {
+    flex-direction: column;
+    min-width: 49px;
+    gap: 3px;
+    font-size: 13px;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  h1 {
+    width: min(54vw, 27vh);
+  }
+}
+
+@media (max-height: 535px) and (min-aspect-ratio: 1/1) {
+  .mapRow {
+    height: 37px;
+  }
+  #home h1 {
+    width: min(60%, 31vh);
+  }
+  #home #play {
+    font-size: 21px;
+  }
+}
+@media (max-height: 360px) and (min-aspect-ratio: 1/1) {
+  #home h1 {
+    display: none;
+  }
+  #home #title {
+    top: 49%;
+  }
+}
+@media (max-width: 620px) and (min-aspect-ratio: 1/1) {
+  #home {
+    --wide: min(268px, 49vw);
+    --chip: 4.2vw;
+  }
+  #paintBar {
+    left: 76%;
+  }
+  #matchPaint small,
+  #matchPaint svg {
+    display: none;
+  }
+  #home #learn .icon {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  #home #play {
+    font-size: 21px;
+  }
+  #home #learn {
+    font-size: 14px;
+  }
+  #home #learn .icon {
+    width: 18px;
+  }
+  .venue > svg {
+    width: 30px;
+  }
+  #home header {
+    left: 3vw;
+    right: 3vw;
+  }
+}
+@media (max-width: 620px), (max-height: 535px) {
+  #pickMap {
+    padding: 0 8px;
+    gap: 7px;
+  }
+  #bladeRole {
+    padding: 0 6px;
+    gap: 5px;
+  }
+  #pickMap .icon {
+    width: 16px;
+  }
+  #dialog .panel {
+    padding: 16px;
+  }
+  #dialog .heading {
+    margin-bottom: 12px;
+  }
+  #dialog h2 {
+    font-size: 23px;
+  }
+  #dialog .demo {
+    gap: 10px;
+  }
+  #dialog .demo h3 {
+    font: 800 19px 'Barlow Condensed';
+  }
+  #dialog .row:has(#lineup) {
+    flex-wrap: wrap;
+  }
+  #lineup {
+    max-width: 100%;
+    min-height: 42px;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (max-height: 535px) {
+  #paintBar {
+    bottom: 253px;
+  }
+  #home h1 {
+    display: none;
+  }
+}
+@media (max-width: 520px) and (min-aspect-ratio: 1/1) {
+  #home #learn {
+    font-size: 12px;
+  }
+  #home #play svg,
+  #mode #select .icon,
+  #bladeRole .icon {
+    display: none;
+  }
+  #home #select {
+    font-size: 15px;
+  }
+  #home #pickMap small {
+    display: none;
+  }
+}
+#pickEvent b::before {
+  content: 'MODE';
+  margin-right: 10px;
+  vertical-align: 0.22em;
+  color: var(--gold);
+  letter-spacing: 0.14em;
+  font:
+    700 11px Barlow,
+    sans-serif;
+}
+@media (max-width: 535px) and (min-aspect-ratio: 1/1), (max-width: 349px) {
+  #pickEvent b::before {
+    display: none;
+  }
+}
+
+/* One card, one gold button. Map, side and rivals share a row. */
+.mapRow {
+  height: auto;
+}
+.mapRow button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  justify-items: start;
+  align-items: center;
+  gap: 2px 8px;
+  flex: 1;
+  min-width: 0;
+  min-height: clamp(48px, 6.6vh, 72px);
+  padding: 0 12px;
+  text-align: left;
+}
+.mapRow small {
+  grid-column: 1 / -1;
+  color: var(--gold);
+  font:
+    700 11px/1 Barlow,
+    sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  align-self: end;
+}
+.mapRow strong {
+  font:
+    800 clamp(17px, 1.45vw, 24px)/1 'Barlow Condensed',
+    sans-serif;
+  text-transform: uppercase;
+  align-self: start;
+  white-space: nowrap;
+}
+#pickMap span,
+#mode .icon {
+  margin: 0;
+  color: #c2c7ca;
+  align-self: start;
+  width: 18px;
+  height: 18px;
+}
+#mode {
+  flex: 1;
+  height: auto;
+  min-width: 0;
+  border-bottom: 0;
+  border-left: var(--line);
+}
+#bladeRole {
+  color: inherit;
+}
+#bladeRole .icon {
+  align-self: start;
+  color: var(--gold);
+}
+#pickMap:disabled span {
+  display: none;
+}
+#home #play {
+  grid-column: 1 / -1;
+  padding: 0 7%;
+}
+.startRow {
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+#home #friends,
+#home #learn {
+  margin: 0;
+  padding: 0 8px;
+  min-height: 44px;
+  height: clamp(44px, 6vh, 60px);
+  border: 1px solid #ffffff50;
+  background: #edeff508;
+  font:
+    700 clamp(14px, 1.1vw, 18px)/1.1 Barlow,
+    sans-serif;
+  gap: 9px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+@media (max-height: 600px) and (min-aspect-ratio: 1/1) {
+  .mapRow button {
+    min-height: 40px;
+  }
+  .startRow {
+    gap: 6px 8px;
+  }
+  #home #friends,
+  #home #learn {
+    min-height: 36px;
+    height: 36px;
+    font-size: 13px;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #paintBar {
+    bottom: calc(
+      max(10vh, 66px) + clamp(48px, 6.6vh, 72px) + clamp(48px, 7.2vh, 72px) + clamp(44px, 6vh, 60px) + 4.4vh +
+        76px
+    );
+  }
+}
+#dialog:has(.eventList) {
+  width: min(760px, 94vw);
+}
+.eventList {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+  align-items: start;
+}
+.eventList h3 {
+  margin: 6px 0;
+  font:
+    700 13px Barlow,
+    sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+@media (max-width: 640px) {
+  .eventList {
+    grid-template-columns: 1fr;
+  }
+  #content .eventList button {
+    padding: 9px 10px;
+  }
+}
+
+#pickMap:disabled {
+  opacity: 1;
+  cursor: default;
+}
+#pickMap:disabled:hover {
+  background: none;
+}
+.primer {
+  border-left: 3px solid var(--gold);
+  padding-left: 10px;
+}
+#home #profile .icon {
+  color: var(--gold);
+}

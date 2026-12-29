@@ -1,0 +1,395 @@
+/* Only the wheel and pedal buttons capture gestures. Keep browser zoom in menus. */
+#touchControls {
+  display: none;
+}
+body.touch #hud {
+  --pedal: clamp(52px, 16vmin, 76px);
+  --touch-gap: clamp(7px, 1.6vmin, 12px);
+  --touch-bottom: max(16px, env(safe-area-inset-bottom));
+  --touch-left: max(3vw, 12px, env(safe-area-inset-left));
+  --touch-right: max(3vw, 12px, env(safe-area-inset-right));
+  --touch-top: max(12px, env(safe-area-inset-top));
+}
+body.touch #touchControls {
+  display: block;
+}
+.touchTurn,
+.touchDrive {
+  position: absolute;
+  display: flex;
+  gap: var(--touch-gap);
+  bottom: var(--touch-bottom);
+}
+.touchTurn {
+  left: var(--touch-left);
+}
+.touchDrive {
+  right: var(--touch-right);
+}
+#touchControls button,
+body.touch #pause {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  width: var(--pedal);
+  height: var(--pedal);
+  border-radius: 20%;
+  background: linear-gradient(160deg, #1e1f23ef, #08090bf2);
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 1px #ffffff55,
+    0 4px 12px #0004;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: none;
+  text-transform: uppercase;
+  font:
+    800 clamp(14px, 2.8vmin, 17px) 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.06em;
+}
+#touchControls button[data-ride] {
+  touch-action: none;
+}
+#touchControls .touchDrive button {
+  flex-direction: column;
+}
+#touchControls svg {
+  width: 40%;
+  height: 40%;
+  pointer-events: none;
+}
+#touchControls .touchTurn svg {
+  width: 55%;
+  height: 55%;
+}
+#touchControls .touchDrive .tapBoost {
+  position: absolute;
+  bottom: calc(100% + var(--touch-gap));
+  right: 0;
+  flex-direction: row;
+  width: calc(var(--pedal) * 1.55);
+  height: max(44px, var(--pedal) * 0.72);
+  border-radius: 15px;
+  color: #ffbc39;
+  box-shadow:
+    inset 0 0 0 1.5px #ffbc39aa,
+    0 4px 12px #0004;
+}
+#touchControls .tapBoost svg {
+  width: 26px;
+  height: 25px;
+}
+#touchControls .tapGo {
+  color: #110d07;
+  background: #ffbc39;
+}
+#touchControls button[data-ride].held {
+  background: white;
+  color: #14110a;
+  transform: translateY(2px);
+  box-shadow:
+    0 0 18px #ffbc3966,
+    inset 0 0 0 2px #ffbc39;
+}
+#touchControls .tapCamera,
+body.touch #pause {
+  position: absolute;
+  top: var(--touch-top);
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+}
+#touchControls .tapCamera {
+  left: var(--touch-left);
+}
+#touchControls .tapCamera svg {
+  width: 24px;
+  height: 24px;
+}
+body.touch #pause {
+  right: var(--touch-right);
+}
+body.touch #instruments {
+  left: var(--touch-left);
+  bottom: calc(var(--touch-bottom) + var(--pedal) + var(--touch-gap));
+  width: calc(2 * var(--pedal) + var(--touch-gap));
+  font-size: 11px;
+  padding: 8px;
+  letter-spacing: 0;
+}
+body.touch #speed {
+  font-size: 21px;
+}
+body.touch #meter {
+  margin: 5px 0;
+}
+body.touch #radar {
+  width: clamp(72px, 19vmin, 112px);
+  right: var(--touch-right);
+  bottom: calc(var(--touch-bottom) + 2 * var(--pedal) + var(--touch-gap));
+}
+body.touch #ride {
+  bottom: calc(var(--touch-bottom) + var(--pedal) + 84px);
+  left: var(--touch-left);
+  font-size: 11px;
+}
+body.touch #fps {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  font-size: 10px;
+  padding: 1px;
+}
+body.touch #hint {
+  max-width: calc(100vw - 4 * var(--pedal) - 14vw);
+  white-space: normal;
+  line-height: 1.4;
+  padding: 9px 12px;
+  transform: translateX(-50%);
+}
+body.touch #domeHud {
+  width: min(268px, calc(100vw - 126px));
+}
+@media (max-width: 400px) {
+  body.touch #normalScore b {
+    width: 43px;
+    font-size: 20px;
+  }
+  body.touch #normalScore #round {
+    min-width: 0;
+    padding-inline: 6px;
+  }
+  body.touch .domeRow small {
+    letter-spacing: 0;
+  }
+  body.touch .domeRow strong {
+    font-size: 14px;
+  }
+}
+@media (max-height: 460px) {
+  body.touch #events div:not(:first-child) {
+    display: none;
+  }
+  body.touch #hud #events {
+    top: 62px;
+    font-size: 11px;
+  }
+  body.touch #callout {
+    font-size: 15px;
+  }
+}
+
+/* Invite actions are also available when the OS share sheet is unavailable. */
+#content .joinLabel {
+  display: block;
+  font-size: 16px;
+  margin: 18px 0 8px;
+}
+#content #code,
+#content #inviteLink {
+  font-size: 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#content .inviteActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#content #invite {
+  flex: 2 0 145px;
+}
+#content #shareInvite {
+  flex: 1 0 85px;
+}
+#content #joinError,
+#content #copyStatus {
+  color: #ffbc39;
+  font-size: 15px;
+}
+#content #joinError:not(:empty),
+#content #copyStatus:not(:empty) {
+  margin: 8px 0;
+}
+#content #lobbyStatus {
+  font-size: 16px;
+  color: white;
+  line-height: 1.35;
+  margin: 12px 0 4px;
+}
+#dialog:has(#lobbyStatus) #caption {
+  user-select: text;
+  -webkit-user-select: text;
+}
+@media (max-width: 480px) {
+  #dialog:has(#lobbyStatus) .panel {
+    padding: 18px;
+  }
+  #dialog:has(#lobbyStatus) #caption {
+    font-size: 17px;
+  }
+}
+
+/* Keep the launch cue above the pedals and below the centre countdown. */
+@media (min-height: 355px) {
+  body.touch #hud #hint {
+    display: block;
+    width: max-content;
+    max-width: 70vw;
+    line-height: 1.22;
+    white-space: normal;
+    bottom: calc(var(--pedal) + var(--touch-bottom) + 3vh);
+    transform: translateX(-50%);
+    padding: 6px 10px;
+    font-size: clamp(11px, 1.55vh, 15px);
+    pointer-events: none;
+  }
+}
+
+.hostSetup {
+  border-top: var(--line);
+  margin-top: 18px;
+  padding-top: 15px;
+}
+.hostSetup small {
+  display: block;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 8px;
+}
+.hostSetup p {
+  margin: 8px 0;
+}
+.sizes,
+.roomOptions,
+.roomFooter > div:last-child {
+  display: flex;
+  gap: 8px;
+}
+#content .sizes button {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 16px;
+}
+#dialog:has(#lobbyStatus) {
+  width: min(540px, 94vw);
+  max-height: 94dvh;
+  overscroll-behavior: contain;
+}
+#dialog:has(#lobbyStatus) .heading {
+  margin-bottom: 12px;
+}
+.roomDetails {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.roomDetails strong {
+  color: var(--gold);
+}
+#roster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  margin: 12px 0;
+  font-size: 16px;
+}
+#roster > div {
+  border-top: var(--line);
+  padding-top: 5px;
+}
+.seat.empty {
+  color: #b5bec9;
+}
+.roomOptions {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+#content .roomOptions button {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#teamChoice {
+  margin-left: 8px;
+  min-height: 44px;
+  font-size: 16px;
+}
+.roomFooter {
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  background: #101216;
+}
+#content .roomFooter #lobbyStatus {
+  margin: 0;
+}
+#content .roomFooter #quit {
+  width: 28%;
+}
+@media (max-width: 380px) {
+  #roster {
+    gap: 6px 10px;
+    font-size: 15px;
+  }
+  #content #invite {
+    flex-basis: 130px;
+  }
+  #content #shareInvite {
+    flex-basis: 72px;
+  }
+  #content .sizes button {
+    font-size: 15px;
+  }
+}
+/* Ready up stays in reach on a landscape phone. */
+@media (max-height: 460px) {
+  .roomFooter {
+    padding: 4px 0;
+  }
+  #content .roomFooter button {
+    min-height: 40px;
+    margin: 4px 0 0;
+    padding-block: 6px;
+  }
+  .roomFooter > div:last-child {
+    align-items: center;
+  }
+}
+#caption:focus {
+  outline: none;
+}
+.seat em {
+  color: var(--gold);
+  font-size: 13px;
+}
+#content button:disabled {
+  opacity: 0.55;
+}
+body.touch #callout {
+  max-width: 92vw;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* A portrait phone has one column. Keep the feed under the panels above it,
+   and the launch cue above the speedometer and boost button. */
+@media (max-width: 540px) and (min-height: 461px) {
+  body.touch #hud #events,
+  body.touch #hud:has(#objectiveHud:not([hidden])) #events {
+    top: 158px;
+  }
+  body.touch #events div:not(:first-child) {
+    display: none;
+  }
+  body.touch #hud #hint {
+    bottom: calc(var(--pedal) * 2 + var(--touch-bottom) + 92px);
+  }
+}

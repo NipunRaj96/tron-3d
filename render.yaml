@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: tron-3d
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    # Rooms live in memory. A second instance would split friends apart.
+    numInstances: 1
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: HOST
+        value: 0.0.0.0

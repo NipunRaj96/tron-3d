@@ -1,0 +1,112 @@
+import { riderName } from './riders.ts'
+import { progress } from './objectives.ts'
+import { teamNames } from './palette.ts'
+import type { Game } from './sim'
+
+export function duration(ticks: number) {
+  const secs = Math.floor(ticks / 60)
+  return Math.floor(secs / 60) + '∶' + String(secs % 60).padStart(2, '0')
+}
+export function callsign(id: number, player: number, teams = 2, names: string[] = []) {
+  const name = riderName(names[id])
+  if (name) return name
+  return id === player ? 'YOU' : teamNames[id % teams].toUpperCase() + ' ' + (1 + Math.floor(id / teams))
+}
+function tag(id: number, player: number, g: Game, names: string[]) {
+  const teams = g.sumo?.teams ?? 2
+  return (
+    '<strong class="side' + (id % teams) + '"><bdi>' + callsign(id, player, teams, names) + '</bdi></strong>'
+  )
+}
+export function board(g: Game, player: number, names: string[] = []) {
+  const st = g.stats[player],
+    o = g.objective
+  const line = g.bikes
+    .slice()
+    .sort((a, b) =>
+      o?.kind === 'parkour' || o?.kind === 'death'
+        ? b.p.x - a.p.x
+        : o?.kind === 'race'
+          ? progress(b, o) - progress(a, o)
+          : a.team - b.team || g.stats[b.id].kos - g.stats[a.id].kos,
+    )
+    .map((b) => {
+      const row = g.stats[b.id]
+      return (
+        '<tr class="' +
+        (b.id === player ? 'mine' : '') +
+        '"><td>' +
+        tag(b.id, player, g, names) +
+        (b.id === player && names[b.id] ? ' <em>YOU</em>' : '') +
+        (b.bot ? ' <em>BOT</em>' : '') +
+        '</td><td>' +
+        (o
+          ? (o.kind === 'blade'
+              ? !b.alive
+                ? 'OUT'
+                : !b.team
+                  ? 'LASER'
+                  : o.armed[b.id]
+                    ? 'BLADE'
+                    : 'RUN'
+              : o.kind === 'ctf'
+                ? o.captures[b.id]
+                : o.passed[b.id]) + '</td><td>'
+          : '') +
+        row.kos +
+        '</td><td>' +
+        row.falls +
+        '</td><td>' +
+        row.top +
+        '</td></tr>'
+      )
+    })
+    .join('')
+  return (
+    '<table class="standings"><thead><tr><th>RIDER</th>' +
+    (o
+      ? '<th>' +
+        (o.kind === 'ctf' ? 'CAPS' : o.kind === 'blade' ? 'ROLE' : o.kind !== 'race' ? 'SECT' : 'GATES') +
+        '</th>'
+      : '') +
+    '<th>KOs</th><th>FALLS</th><th>KM/H</th></tr></thead><tbody>' +
+    line +
+    '</tbody></table>' +
+    '<div class="run"><span>' +
+    duration(g.elapsed) +
+    ' RIDE</span><span>' +
+    (o
+      ? (o.kind === 'ctf'
+          ? 'CAPTURES'
+          : o.kind === 'blade'
+            ? 'SURVIVORS'
+            : o.kind !== 'race'
+              ? 'SECTIONS'
+              : 'GATES') +
+        '</span><span>' +
+        g.score.join(' / ')
+      : g.sumo
+        ? 'DOME ' + (g.sumo.index + 1) + '</span><span>' + (g.bikes[player].alive ? 'SURVIVED' : 'OUT')
+        : (st.wall / 60).toFixed(1) + 's WALL</span><span>' + (st.flight / 60).toFixed(1) + 's AIR') +
+    '</span></div>'
+  )
+}
+export function feed(g: Game, player: number, names: string[] = []) {
+  return g.crashes
+    .slice(-3)
+    .reverse()
+    .map(
+      (e) =>
+        '<div>' +
+        (e.owner === -3
+          ? 'PARKED'
+          : e.owner === -2
+            ? 'BARRIER'
+            : e.owner < 0
+              ? 'OUTSIDE'
+              : tag(e.owner, player, g, names)) +
+        (e.owner === e.victim ? ' &nbsp;OWN TRAIL' : ' &nbsp;▸&nbsp; ' + tag(e.victim, player, g, names)) +
+        '</div>',
+    )
+    .join('')
+}

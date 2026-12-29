@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Race light bikes in Tron:3D. Take the Skybreak jump in Death Race, battle in neon arenas or play Sumo with friends in your browser."
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#03070d" />
+    <title>Tron:3D • Light Cycle Arena</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23ffb932' d='M5 3h35l-3 8H25l-9 26H8l9-26H2z'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <main id="home">
+      <header>
+        <div class="venue">
+          <svg viewBox="0 0 48 40" aria-hidden="true">
+            <path d="M7 1h41l-3 8H30l-9 27h-9l9-27H4Z" fill="#ffbc39" />
+            <path d="M2 13h12l-3 8H0zm31 0h11l-3 8H30Z" fill="#fff" />
+          </svg>
+        </div>
+        <nav>
+          <button id="profile" aria-label="Edit rider name" title="Edit rider name">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21a8 7 0 0 1 16 0" />
+            </svg>
+            <bdi id="myName">Add your name</bdi>
+            <svg class="edit" width="15" height="15" viewBox="0 0 20 20" aria-hidden="true">
+              <path
+                d="m3 13 10-10 4 4-10 10-5 1z M11 5l4 4"
+                stroke="currentColor"
+                stroke-width="1.7"
+                fill="none"
+              />
+            </svg>
+          </button>
+          <button id="sound" title="Mute sound" aria-label="Mute sound"></button>
+          <button id="settings" title="Settings" aria-label="Settings" data-icon="settings"></button>
+          <button id="full" title="Full screen" aria-label="Full screen" data-icon="full"></button>
+        </nav>
+      </header>
+      <div id="turntable" aria-hidden="true" title="Drag to rotate · Click for a closer look"></div>
+      <section id="title">
+        <h1 aria-label="Tron:3D">
+          <svg class="wordmark" viewBox="0 0 428 195" aria-hidden="true">
+            <g transform="translate(41 0) skewX(-12)">
+              <text x="-4" y="109" textLength="390" lengthAdjust="spacingAndGlyphs" style="font-size: 123px">
+                TRON
+              </text>
+              <path
+                class="gold"
+                d="M0 123H216v22H0zm0 30h216v14H0zm0 22h216v8H0zM231 123h19v22h-19zm0 38h19v22h-19z"
+              />
+              <text
+                x="260"
+                y="183"
+                textLength="121"
+                lengthAdjust="spacingAndGlyphs"
+                class="gold"
+                style="font-size: 70px"
+              >
+                3D
+              </text>
+            </g>
+          </svg>
+        </h1>
+        <div class="choose">
+          <button id="pickEvent" aria-haspopup="dialog"></button>
+          <div class="mapRow">
+            <button id="pickMap" aria-haspopup="dialog">
+              <small>Map</small><strong id="mapTitle">HELIX BOWL</strong><span data-icon="down"></span>
+            </button>
+            <button id="bladeRole" hidden></button>
+            <div id="mode"><button id="select" aria-haspopup="dialog"></button></div>
+          </div>
+          <div class="startRow">
+            <button id="play">
+              <span>Play</span>
+              <svg viewBox="0 0 36 24" width="33" aria-hidden="true">
+                <path d="M1 2h8l8 10-8 10H1l8-10zm15 0h8l8 10-8 10h-8l8-10z" />
+              </svg>
+            </button>
+            <button id="friends" hidden aria-label="Play with friends">
+              <span data-icon="friends"></span><span>Play with friends</span>
+            </button>
+            <button id="learn"><span data-icon="learn"></span>New? Learn to ride</button>
+          </div>
+        </div>
+      </section>
+      <section id="paintBar" aria-label="Bike and team colours">
+        <div id="bikePaint">
+          <div class="paintLabel">
+            <small>BIKE COLOUR</small><strong id="paintName" aria-live="polite"></strong>
+          </div>
+          <div id="swatches" role="group" aria-label="Choose your bike colour"></div>
+        </div>
+        <div id="matchPaint" hidden>
+          <svg
+            viewBox="0 0 20 20"
+            width="16"
+            height="16"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+          >
+            <rect x="3.5" y="8.5" width="13" height="9.5" rx="2" />
+            <path d="M6 8V6a4 4 0 0 1 8 0v2M10 12v3" />
+          </svg>
+          <small>TEAM COLOURS</small>
+          <b class="side0">Blue</b><span>VS</span><b class="side1">Red</b>
+        </div>
+      </section>
+      <footer>
+        <button id="rules"><span data-icon="help"></span>How to play</button>
+        <button id="records"><span data-icon="records"></span>Records</button>
+        <button id="inspect"><span data-icon="rotate"></span>View bike</button>
+        <a
+          id="github"
+          href="https://github.com/NipunRaj96"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="NipunRaj96 on GitHub (opens in a new tab)"
+        >
+          <svg
+            aria-hidden="true"
+            fill="currentColor"
+            xmlns="http://www.w3.org/2000/svg"
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+          >
+            <path
+              d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"
+            />
+          </svg>
+          <span role="tooltip">@NipunRaj96</span>
+        </a>
+      </footer>
+    </main>
+    <aside id="hud" hidden>
+      <div id="approach" hidden aria-hidden="true"></div>
+      <div id="domeHud" hidden>
+        <div class="domeRow">
+          <div><small>DOME</small><strong id="stage"></strong></div>
+          <div class="domeTime"><small id="zoneSize"></small><strong id="remaining"></strong></div>
+          <div><small>RIDERS</small><strong id="riders"></strong></div>
+        </div>
+        <div id="bar"><div></div></div>
+        <div id="guide">
+          <svg viewBox="0 0 24 24" width="18" height="18" id="bearing">
+            <path fill="currentColor" d="M12 1 22 22 12 17 2 22Z" /></svg
+          ><span id="zoneState"></span>
+        </div>
+      </div>
+      <div class="score" id="normalScore">
+        <b id="blue"></b>
+        <div>
+          <div id="round"></div>
+          <div id="clock"></div>
+        </div>
+        <b id="orange"></b>
+      </div>
+      <button id="pause" aria-label="Pause or exit" data-icon="pause"></button>
+      <div id="stock"><span id="stockLabel"></span><span id="pips"></span></div>
+      <div id="objectiveHud" hidden>
+        <div id="route">
+          <svg viewBox="0 0 20 20" width="16" height="16" id="heading">
+            <path d="M10 1L19 19 10 14 1 19Z" fill="currentColor" /></svg
+          ><span id="target"></span>
+        </div>
+        <div id="notice" hidden></div>
+      </div>
+      <div id="events"></div>
+      <div id="board" hidden></div>
+      <div id="ride" hidden></div>
+      <div id="callout"></div>
+      <div id="instruments">
+        <output id="speed"></output> KM/H
+        <div id="meter"><div></div></div>
+        <strong id="boost"></strong>
+      </div>
+      <div id="hint">WASD &nbsp; RIDE &nbsp; / &nbsp; C &nbsp; CAMERA &nbsp; / &nbsp; ESC &nbsp; MENU</div>
+      <canvas id="radar" width="280" height="280"></canvas>
+    </aside>
+    <section id="review" hidden aria-label="Replay controls">
+      <div class="review-head">
+        <strong>REPLAY</strong><output id="stamp"></output><button id="return">EXIT ✕</button>
+      </div>
+      <input type="range" id="seek" step="1" aria-label="Replay position" />
+      <div class="review-buttons">
+        <button id="toggleReplay">PAUSE</button><button id="rate">1×</button> <button id="follow"></button
+        ><button id="angle">CHASE</button>
+      </div>
+    </section>
+    <output id="fps" hidden></output>
+    <div id="studio" hidden>
+      <button id="back"><span data-icon="left"></span>BACK</button>
+      <div>
+        <button id="spinL" aria-label="Rotate left" data-icon="left"></button>DRAG TO ROTATE<button
+          id="spinR"
+          aria-label="Rotate right"
+          data-icon="right"
+        ></button>
+      </div>
+    </div>
+    <dialog id="dialog" aria-labelledby="caption">
+      <div class="panel">
+        <div class="heading">
+          <h2 id="caption" tabindex="-1"></h2>
+          <button id="close" aria-label="Close" data-icon="close"></button>
+        </div>
+        <div id="content"></div>
+      </div>
+    </dialog>
+    <dialog id="identity" aria-labelledby="nameHeading">
+      <form id="nameForm" class="panel">
+        <div class="heading">
+          <h2 id="nameHeading">Rider name</h2>
+          <button type="button" id="cancelName" aria-label="Cancel" data-icon="close"></button>
+        </div>
+        <p>Other riders see your nickname. Keep your real name, school and phone number private.</p>
+        <input
+          id="riderInput"
+          aria-label="Rider name"
+          placeholder="Enter a nickname"
+          dir="auto"
+          aria-describedby="nameHint"
+          autocomplete="off"
+          spellcheck="false"
+          autofocus
+        />
+        <p id="nameHint" aria-live="polite"></p>
+        <button type="button" id="randomName"><span data-icon="dice"></span>Suggest a nickname</button>
+        <label class="row">Hide other riders’ names<input type="checkbox" id="hideNames" /></label>
+        <div class="nameActions">
+          <button type="button" id="resetName">Use default</button>
+          <button class="primary" type="submit" id="saveName">Save name</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="loading">LOADING ARENA</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

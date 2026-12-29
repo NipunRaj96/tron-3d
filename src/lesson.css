@@ -1,0 +1,100 @@
+#rideCoach,
+#crashTip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  text-align: center;
+  color: #fff;
+  background: #090b0ef5;
+  border-radius: 9px;
+  border: 1px solid #ffffff27;
+  box-shadow: 0 7px 24px #0004;
+  pointer-events: none;
+}
+#rideCoach {
+  top: max(18px, env(safe-area-inset-top));
+  max-width: calc(100% - 166px);
+  padding: 12px 24px 14px;
+  border-top: 3px solid #ffbc39;
+}
+#rideStage {
+  display: block;
+  font:
+    700 14px/1.15 Barlow,
+    sans-serif;
+  color: #ffbc39;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+#rideAction {
+  display: block;
+  margin: 3px 0;
+  font:
+    800 clamp(22px, 3.2vh, 29px)/1.12 'Barlow Condensed',
+    sans-serif;
+  letter-spacing: 0.01em;
+}
+#rideTip {
+  display: block;
+  font:
+    500 16px/1.2 Barlow,
+    sans-serif;
+  letter-spacing: 0.01em;
+  color: #d1dae4;
+}
+#crashTip {
+  top: 45%;
+  max-width: min(460px, 88%);
+  border-left: 3px solid #ffbc39;
+  padding: 9px 16px;
+  font:
+    700 17px/1.2 Barlow,
+    sans-serif;
+  letter-spacing: 0.01em;
+}
+#hud:has(#board:not([hidden])) :is(#rideCoach, #crashTip) {
+  display: none;
+}
+#lessonRecap {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 20px;
+}
+#lessonRecap span {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#lessonRecap span::before {
+  content: '';
+  flex: 0 0 42px;
+  border-top: 4px solid #ffbc39;
+}
+#lessonRecap span:last-child::before {
+  border-top-style: dashed;
+}
+@media (max-width: 700px), (max-height: 560px) {
+  #rideCoach {
+    top: max(8px, env(safe-area-inset-top));
+    padding: 7px 10px;
+    max-width: calc(100% - 150px);
+  }
+  #rideAction {
+    font-size: 20px;
+  }
+  #rideStage {
+    font-size: 13px;
+  }
+  #rideTip {
+    font-size: 14px;
+  }
+  #crashTip {
+    top: 48%;
+    padding: 7px 10px;
+    font-size: 15px;
+  }
+}
+body.steady :is(button, button::before, button::after) {
+  transition: none;
+}

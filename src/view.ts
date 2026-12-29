@@ -9,6 +9,7 @@ import { deathScene } from './deathScene'
 import { level, rampGap } from './death'
 import { arenaScene } from './arenaScene'
 import { sumoScene } from './sumoScene'
+import { wake } from './sumo'
 import { course } from './course'
 import { reflections, sparks } from './impact'
 import { dome } from './dome'
@@ -75,18 +76,31 @@ function ribbon(team: number) {
   mesh.frustumCulled = false
   return mesh
 }
+const rise = (distance: number) => 0.22 + 0.78 * T.MathUtils.smoothstep(distance, 1.2, 6)
 function updateRibbon(g: T.BufferGeometry, b: Bike, tick: number, sumo: boolean) {
   const height = sumo ? 0.26 : HEIGHT
   const pos = g.attributes.position,
     uv = g.attributes.uv
+  const joined = b.alive && !b.phase && tick > 0
   b.trail.forEach(({ p, n, t }, i) => {
     const j = i * 4,
       left = b.trail[Math.max(0, i - 1)].p,
       next = b.trail[Math.min(b.trail.length - 1, i + 1)].p
-    right.subVectors(next, left).cross(n).normalize()
+    // Keep the glow on the same side through a stop or a change of direction.
+    // Flipping it would twist the ribbon into a knot.
+    tmp.subVectors(next, left).cross(n)
+    if (tmp.lengthSq() > 1e-6) {
+      tmp.normalize()
+      right.copy(i && tmp.dot(right) < 0 ? tmp.negate() : tmp)
+    }
     const age = 1 - (tick - t) / (sumo ? 60 : LIFE)
     pos.setXYZ(j, p.x + n.x * 0.01, p.y + n.y * 0.01, p.z + n.z * 0.01)
-    pos.setXYZ(j + 1, p.x + n.x * height, p.y + n.y * height, p.z + n.z * height)
+    // The wall grows out of the rear wheel over a few metres. At full height it
+    // would stand up beside a leaning bike like a spike. Older light that the
+    // rider passes again keeps its true, lethal height.
+    const fresh = joined && i > b.trail.length - 16
+    const top = fresh ? height * rise(p.distanceTo(b.p)) : height
+    pos.setXYZ(j + 1, p.x + n.x * top, p.y + n.y * top, p.z + n.z * top)
     for (let k = 0; k < 2; k++) {
       tmp
         .copy(p)
@@ -101,15 +115,20 @@ function updateRibbon(g: T.BufferGeometry, b: Bike, tick: number, sumo: boolean)
   })
   let count = b.trail.length
   // A predicted rider may lead the most recent server sample. Join it to the wheel.
-  if (b.alive && !b.phase && tick > 0 && count > 0) {
-    const end = dir.copy(b.p).addScaledVector(b.d, -1.22)
-    while (count > 1 && tmp.subVectors(b.trail[count - 1].p, end).dot(b.d) > 0) count--
+  if (joined && count > 0) {
+    // Reversing in Sumo lays the light from the front wheel instead.
+    const back = sumo && wake(b) > 0 ? -1 : 1
+    const end = dir.copy(b.p).addScaledVector(b.d, -1.22 * back)
+    // Only the newest samples can be ahead of a bike drawn between two ticks.
+    const oldest = Math.max(1, count - 2)
+    while (count > oldest && tmp.subVectors(b.trail[count - 1].p, end).dot(b.d) * back > 0) count--
     const j = count * 4
-    right.crossVectors(b.d, b.n).normalize()
+    tmp.crossVectors(b.d, b.n).normalize()
+    right.copy(tmp.dot(right) < 0 ? tmp.negate() : tmp)
     for (let k = 0; k < 4; k++) {
       tmp
         .copy(end)
-        .addScaledVector(b.n, k === 1 ? height : 0.038)
+        .addScaledVector(b.n, k === 1 ? height * rise(1.22) : 0.038)
         .addScaledVector(right, k < 2 ? 0 : k === 2 ? -1.45 : 1.45)
       pos.setXYZ(j + k, tmp.x, tmp.y, tmp.z)
       uv.setXY(j + k, 1, k === 3 ? 4 : k)

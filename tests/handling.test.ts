@@ -375,3 +375,31 @@ test('With 160 ms of lag, a rider sees a brake at once and it is never taken bac
   assert.ok(speeds[0] - speeds[4] > 1.5)
   for (let i = 1; i < speeds.length; i++) assert.ok(speeds[i] <= speeds[i - 1] + 0.75, i + ': ' + speeds[i])
 })
+test('Steering needs rolling wheels. A stalled bike never spins on the spot and cornering at speed is untouched', () => {
+  for (const run of [moveFlat, deathMove, drive]) {
+    const parked = new Bike(0, 2)
+    parked.p.set(0, 0, 5)
+    const heading = parked.d.clone()
+    for (let i = 0; i < 90; i++) run(parked, Key.left)
+    assert.ok(parked.d.angleTo(heading) < 1e-6 && parked.speed === 0)
+  }
+  // Half a turn from 30 m/s with the throttle closed still takes about 1.2 s.
+  for (const run of [moveFlat, drive]) {
+    const b = new Bike(0, 2)
+    b.p.set(0, 0, 0)
+    b.speed = 30
+    b.v.copy(b.d).multiplyScalar(30)
+    let turned = 0
+    for (let i = 0; i < 75; i++) {
+      const before = b.d.clone()
+      run(b, Key.left)
+      turned += b.d.angleTo(before)
+    }
+    assert.ok(turned > 2.9 && turned < 3.8)
+  }
+  // Backing up with the bars to the left swings the nose to the right.
+  const sumo = new Bike(0, 2)
+  sumo.p.set(0, 0, 0)
+  for (let i = 0; i < 60; i++) drive(sumo, Key.brake | Key.left)
+  assert.ok(sumo.v.dot(sumo.d) < -5 && sumo.d.z > 0.1)
+})

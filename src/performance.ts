@@ -71,7 +71,7 @@ export class Trial {
 
 // Four teams of two. Standard bots enter the dome, make contact and
 // relocate at 20 seconds. Keep the inputs reproducible across presets.
-export const SUMO_TEST_SEED = 277408
+export const SUMO_TEST_SEED = 277403
 
 // Average interval per column, grouped by elapsed time. Record the single
 // worst frame separately so a stutter doesn't vanish into the average.

@@ -238,6 +238,7 @@ function contain(b: Bike, mapId: MapId) {
     if (speed < -5) b.impact = Math.max(b.impact, 10)
   }
 }
+export const wake = (b: Bike) => (b.v.dot(b.d) < -0.5 ? 1.15 : -1.15)
 export function drive(b: Bike, keys: number, mapId: MapId = 'helix') {
   b.old.copy(b.p)
   const gas = !!(keys & 1),
@@ -259,7 +260,9 @@ export function drive(b: Bike, keys: number, mapId: MapId = 'helix') {
   b.brakeHeld = brake && (gas || b.brakeHeld || forward > 0)
   const oldSlip = b.slip
   slide(b, brake, steer, forward)
-  const yaw = (-b.turn * (3.95 - Math.min(1, Math.abs(forward) / 36) * 1.86)) / 60
+  // Steering needs rolling wheels. Backing up swings the nose the other way.
+  const roll = limit(forward / 12, 1)
+  const yaw = (-b.turn * roll * (3.95 - Math.min(1, Math.abs(forward) / 36) * 1.86)) / 60
   b.d.applyAxisAngle(up, yaw)
   // Turn with the wheels at speed. A collision releases grip briefly so an
   // impact from the side carries a rider across the boundary.
@@ -354,7 +357,8 @@ function bot(b: Bike, g: Game, d: Dome) {
   const v = b.v.dot(b.d)
   const stopping = Math.max(0, v) ** 2 / 76
   if (!attacking && dist < 1.1) return v > 3 ? 3 : 0
-  if (Math.abs(heading) > 1.19) return steer | (v > 3 ? 3 : 0)
+  // Ride a tight arc round to face the target. A bike cannot turn at rest.
+  if (Math.abs(heading) > 1.19) return steer | (v > 14 ? 3 : v < 9 ? 1 : 0)
   if (!attacking && dist < stopping + 0.8) return steer | (v > 3 ? 3 : 0)
   const turbo =
     Math.abs(heading) < 0.24 &&
@@ -375,7 +379,8 @@ export function sumoStep(g: Game, d: Dome) {
     while (t.length && g.tick - t[0].t >= 60) t.shift()
     if (!b.alive) continue
     g.stats[b.id].top = Math.max(g.stats[b.id].top, Math.round(b.speed * 3.6))
-    if (g.tick % 2 === 0) t.push({ p: b.p.clone().addScaledVector(b.d, -1.15), n: b.n.clone(), t: g.tick })
+    // The light leaves whichever wheel is trailing, so reversing lays a clean line.
+    if (g.tick % 2 === 0) t.push({ p: b.p.clone().addScaledVector(b.d, wake(b)), n: b.n.clone(), t: g.tick })
   }
   if (g.tick < d.deadline) return
   // Resolve the entire field at one fixed tick, after all contact impulses.

@@ -137,7 +137,9 @@ export function slide(b: Bike, brake: boolean, steer: number, speed: number) {
   if (speed < 1) b.slip = 0
 }
 export function yawRate(speed: number, power: number, braking: number) {
-  return clamp(speed / 8) * (3.67 - 0.039 * speed) * (1 - 0.17 * power + 0.37 * braking)
+  // Fade steering out towards a stall. A bike has to roll to turn, so it must
+  // never pivot on the spot.
+  return clamp(speed / 12) * (3.67 - 0.039 * speed) * (1 - 0.17 * power + 0.37 * braking)
 }
 // Integrate actual path speed. Boost adds torque, so releasing it does
 // not discard momentum. Brakes override throttle and cut the boost.

@@ -23,7 +23,11 @@ export class Suspension {
     const rate = reset ? 1 : 1 - Math.exp(-dt * 14)
     this.brake += ((brake ? 1 : 0) - this.brake) * rate
     const torque = thrust(b.boost)
-    const yaw = b.turn * (sumo ? 3.95 - clamp(speed / 36) * 1.86 : yawRate(b.speed, torque, this.brake))
+    const yaw =
+      b.turn *
+      (sumo
+        ? clamp(rolling / 12, -1, 1) * (3.95 - clamp(speed / 36) * 1.86)
+        : yawRate(b.speed, torque, this.brake))
     const bank = b.air ? b.turn * 0.23 : clamp(Math.atan((yaw * rolling) / 70), -0.82, 0.82)
     this.lean += (bank - this.lean) * rate
     this.fork +=

@@ -4,13 +4,15 @@ import { maps, type MapId } from './maps.ts'
 import { teamLights } from './palette'
 import { INNER, OUTER, BASE, PAD } from './objectives'
 import { skyline } from './skyline'
+import { arenaProps } from './arenaProps'
 import { FLOOR, BANK, RIM, DROP, PIT, LIP, ASPECT, basin, surface } from './sim'
 const tau = 2 * Math.PI
 // Use the same dimensions for the arena mesh, its shaders and the simulation.
 const light = `
 uniform float night;
 const vec3 sun=normalize(vec3(.894,.326,-.308));
-const vec3 haze=vec3(.22,.212,.439);
+uniform vec3 haze,skyLow,skyMid,skyHigh,neon;
+uniform float time;
 const vec3 gold=vec3(1.,.53,.42);
 const float radius=${RIM.toFixed(2)};
 const float floorEdge=${FLOOR.toFixed(2)};
@@ -41,6 +43,7 @@ uniform sampler2D panels;
 uniform sampler2D branding;
 uniform sampler2D footprints;
 uniform vec3 rimLight, deckTint;
+uniform float pattern;
 uniform bool stacks;
 uniform sampler2D weather;
 uniform vec4 zone;
@@ -54,6 +57,55 @@ ${light}
 float band(float a,float w){
  float d=max(fwidth(a)*.53,.001);
  return (1.-smoothstep(max(0.,w-d),w+d,abs(a)))*min(1.,w/d);
+}
+// A core line with a soft halo. The halo fades out before it can alias, and
+// both stay thin and dim up close. Only a lethal trail may look like a trail.
+float neonLine(float a,float w,float spread){
+ return band(a,w)+.3*exp(-abs(a)*spread)*exp(-fwidth(a)*2.6);
+}
+float every(float a,float step){return (abs(fract(a/step-.5)-.5))*step;}
+// Each arena has its own floor. x is steady light, y a travelling pulse and
+// z shades the plates between the lines.
+vec3 floorLight(vec2 p,float r){
+ if(pattern<.5){
+  float d=min(every(p.x,9.),every(p.y,9.));
+  float wave=exp(-pow(mod(r-time*34.,150.)-75.,2.)*.012);
+  return vec3(neonLine(d,.018,3.4)*(.38+1.*smoothstep(14.,70.,distance(p,head.xz))),band(d,.03)*wave*(.5+1.1*smoothstep(14.,60.,distance(p,head.xz))),.8+.2*mod(floor(p.x/9.)+floor(p.y/9.),2.));
+ }
+ if(pattern<1.5){
+  vec2 q=p/2100.;
+  float warp=texture2D(weather,q*1.9).r;
+  float a=texture2D(weather,q+warp*.0035).g-.5;
+  float b=texture2D(weather,q*2.3+.37).b-.5;
+  float vein=exp(-abs(a)*46.)+.45*exp(-abs(b)*60.);
+  float heat=.55+.45*sin(time*1.3+warp*18.+r*.05);
+  return vec3(vein*(.5+.5*heat),vein*vein*heat*.7,1.-.45*smoothstep(.0,.3,abs(a)));
+ }
+ if(pattern<2.5){
+  float s=12.;
+  vec2 u=vec2(p.x*.5+p.y*.8660254,p.x*.5-p.y*.8660254);
+  float d=min(every(p.x,s),min(every(u.x,s),every(u.y,s)));
+  vec3 id=floor(vec3(p.x,u)/s);
+  float facet=fract(sin(dot(id,vec3(12.98,78.23,37.71)))*4375.5);
+  float glint=smoothstep(.86,1.,sin(time*.9+facet*6.283));
+  return vec3(neonLine(d,.018,3.)*(.4+.35*smoothstep(14.,60.,distance(p,head.xz))),glint*.2+band(d,.035)*glint,.5+.8*facet);
+ }
+ if(pattern<3.5){
+  float n=texture2D(weather,p/1500.+vec2(time*.0007,-time*.0005)).g;
+  float a=r+(n-.5)*20.-time*4.5;
+  float d=every(a,11.);
+  float cross=texture2D(weather,p/900.-vec2(time*.0011,0.)).r;
+  return vec3(neonLine(d,.07,1.5)*(.5+.6*n),pow(1.-abs(cross-n),14.)*.5,.72+.5*n);
+ }
+ if(pattern<4.5){
+  float lane=every(p.y,24.);
+  float rail=min(abs(lane-1.5),abs(lane-1.9));
+  float tie=band(every(p.x,3.),.35)*step(lane,2.9);
+  float run=mod(p.x*(mod(floor(p.y/24.+.5),2.)*2.-1.)+time*52.,130.);
+  return vec3(neonLine(rail,.09,2.4)+.13*tie,band(rail,.07)*exp(-run*.05)*1.7,1.-.4*step(lane,2.9));
+ }
+ float d=min(every(r,9.),every(atan(p.y,p.x)*r,12.));
+ return vec3(band(d,.018)*(.3+.7*smoothstep(14.,60.,distance(p,head.xz))),band(d,.03)*exp(-pow(mod(r*2.-time*40.,120.)-60.,2.)*.01),1.);
 }
 void main(){
  float r=length(P.xz);
@@ -77,7 +129,7 @@ void main(){
  float lines=0.,rubber=0.,safety=0.,emit=0.;
  vec3 steel=mix(vec3(.177,.191,.283),vec3(.067,.065,.156),smoothstep(0.,65.,path));
  if(path<=0.){
-   steel+=vec3(.19,.183,.196)*well;
+   steel=steel*.46+vec3(.07,.072,.09)*well;
    float dir=fract(U.x*128.);
    float lip=inner-${LIP}.;
    float edge=inner-${PIT}.;
@@ -122,6 +174,31 @@ void main(){
  vec3 color=steel*deckTint*(vec3(.74,.79,1.)+vec3(.48,.188,.134)*direct*(.44+diff))*age;
  color+=vec3(.082,.105,.245)*grazing*grazing*gloss*(.44+sat(refl.y));
  color+=gold*direct*gloss*(.26*pow(spec,19.)+.95*pow(spec,250.));
+ // The arena's own light sits in the deck, dimmer than any rider's trail.
+ // Midnight darkens the surfaces below, not the lights.
+ float lift=mix(1.,2.3,night);
+ if(path<=0.){
+   vec3 f=floorLight(P.xz,r);
+   color*=f.z;
+   float quiet=zone.z>0.?1.-.55*(1.-smoothstep(-2.,2.,length(P.xz-zone.xy)-zone.z)):1.;
+   if(objective>1.5)quiet*=.35+.65*step(0.,-min(r-${INNER}.,${OUTER}.-r));
+   color+=neon*(f.x*.62+f.y)*quiet*lift*.8;
+ }else{
+   // Ribs, a running light band and the crowd above it.
+   float rib=abs(fract(U.x*96.)-.5);
+   color*=.62+.5*smoothstep(.02,.07,rib);
+   color+=neon*band(rib*14.,.16)*smoothstep(8.,30.,path)*.5*lift;
+   float tape=step(43.,path)*step(path,49.);
+   float arrow=step(.52,fract(U.x*220.-abs(path-46.)*.16-time*1.1));
+   color=mix(color,neon*(.1+.95*arrow)*lift+.03,tape*.9);
+   color+=neon*(band(path-42.4,.22)+band(path-49.6,.22))*1.1*lift;
+   vec2 seat=vec2(U.x*1500.,path*.95);
+   vec4 fan=texture2D(weather,(floor(seat)+.5)/256.,-12.);
+   vec2 spot=fract(seat)-.5;
+   float blink=.55+.45*sin(time*(2.+5.*fan.b)+fan.g*40.);
+   float crowd=step(57.,path)*step(path,68.)*step(.55,fan.r)*exp(-dot(spot,spot)*13.)*blink;
+   color+=mix(neon,vec3(1.,.85,.65),step(.5,fan.g))*crowd*.85*lift*exp(-fwidth(seat.y)*.7);
+ }
  // Metallic highlights break across the brushed grain. Keep all light strips above the ride line.
  color*=mix(vec3(.91,.934,.96),vec3(.26,.364,.53),night);
  float station=abs(fract(U.x*24.+.5)-.5);
@@ -284,11 +361,11 @@ function panels() {
     }
   })
 }
-function sky(scene: T.Scene, weather: T.Texture, night: { value: number }) {
+function sky(scene: T.Scene, weather: T.Texture, night: { value: number }, shared: object) {
   const mat = new T.ShaderMaterial({
     depthWrite: false,
     side: T.BackSide,
-    uniforms: { night, weather: { value: weather } },
+    uniforms: { ...shared, night, weather: { value: weather } } as never,
     vertexShader: `varying vec3 dir;void main(){dir=position;vec4 v=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);gl_Position=v.xyww;}`,
     fragmentShader: `
    varying vec3 dir;
@@ -298,16 +375,20 @@ function sky(scene: T.Scene, weather: T.Texture, night: { value: number }) {
    void main(){
     vec3 v=normalize(dir);
     float h=sat(v.y);
-    vec3 sky=mix(vec3(.95,.544,.643),vec3(.18,.365,.826),smoothstep(.068,.49,h));
-    sky=mix(sky,vec3(.024,.062,.236),smoothstep(.395,.88,h));
+    vec3 sky=mix(skyLow,skyMid,smoothstep(.03,.4,h));
+    sky=mix(sky,skyHigh,smoothstep(.3,.8,h));
     vec2 p=v.xz/(h+.08)*vec2(3.,4.)+5.;
     float cloud=noise(p)*.46+noise(p*2.2)*.26+noise(p*4.)*.145+noise(p*8.)*.09+noise(p*19.)*.045;
     float s=sat(dot(v,sun));
-    sky=mix(sky,vec3(.34,.246,.535)+.76*gold*pow(s,8.),smoothstep(.39,.75,cloud)*.78);
+    sky=mix(sky,skyMid*.62+skyLow*.22+.76*gold*pow(s,8.),smoothstep(.39,.75,cloud)*.78);
     sky+=gold*(pow(s,13.)*.21+pow(s,114.)*.24+pow(s,1400.)*.42+smoothstep(.99972,.99982,s));
     if(night>.5){
       float low=exp(-h*4.7);
-      sky=vec3(.008,.015,.058)+vec3(.097,.255,.466)*low;
+      sky=skyHigh*.22+vec3(.004,.008,.03)+(neon*.2+vec3(.05,.12,.24))*low;
+      // Curtains of light in the arena's colour.
+      float fold=v.x*3.2+sin(v.z*4.+time*.09)*.7;
+      float curtain=pow(.5+.5*sin(fold*4.+noise(vec2(fold*9.,3.))*3.),3.);
+      sky+=neon*curtain*smoothstep(.1,.24,h)*(1.-smoothstep(.3,.78,h))*.34;
       sky+=vec3(.252,.062,.27)*low*pow(1.-s,3.);
       sky+=vec3(.19,.24,.54)*pow(s,17.)*.62;
       vec2 starGrid=v.xz/(1.+h)*490.;
@@ -334,8 +415,7 @@ function sky(scene: T.Scene, weather: T.Texture, night: { value: number }) {
 }
 // The arc is suspended above the deck so that every approach is rideable.
 // A single draw renders the luminous bands and a second batches their halos.
-function arc(scene: T.Group, weather: T.Texture) {
-  const time = { value: 0 }
+function arc(scene: T.Group, weather: T.Texture, time: { value: number }) {
   const m = new T.ShaderMaterial({
     uniforms: { weather: { value: weather }, time },
     vertexShader: `varying vec2 st; void main() {
@@ -387,13 +467,18 @@ function arc(scene: T.Group, weather: T.Texture) {
     halos.setMatrixAt(i, new T.Matrix4().makeTranslation(0, 6 - DROP + 32 * Math.sin(a), -32 * Math.cos(a)))
   }
   scene.add(halos)
-  return time
 }
-const themes: Partial<Record<MapId, [string, number, number, number]>> = {
-  foundry: ['#ff7927', 1.19, 0.91, 0.8],
-  rift: ['#b599ff', 0.83, 0.89, 1.24],
-  undertow: ['#52ffd2', 0.73, 1.15, 1.1],
-  switchyard: ['#ffaf42', 1.18, 0.87, 1.05],
+// Neon, deck tint, then dusk sky from the horizon up. The order also picks the
+// floor pattern in the shader.
+type Rgb = [number, number, number]
+const order: MapId[] = ['helix', 'foundry', 'rift', 'undertow', 'switchyard', 'circuit']
+const themes: Partial<Record<MapId, [string, Rgb, Rgb, Rgb, Rgb]>> = {
+  helix: ['#2f8dff', [0.8, 0.95, 1.25], [1.0, 0.46, 0.5], [0.36, 0.2, 0.56], [0.03, 0.05, 0.22]],
+  foundry: ['#ff6a1c', [1.3, 0.86, 0.7], [1.0, 0.5, 0.2], [0.46, 0.17, 0.16], [0.09, 0.04, 0.09]],
+  rift: ['#9a6bff', [0.95, 0.8, 1.4], [0.72, 0.42, 0.95], [0.26, 0.16, 0.62], [0.03, 0.03, 0.2]],
+  undertow: ['#23f0c0', [0.62, 1.1, 1.12], [0.5, 0.86, 0.82], [0.08, 0.36, 0.5], [0.01, 0.07, 0.2]],
+  switchyard: ['#ffb02e', [1.12, 1.0, 0.86], [1.0, 0.72, 0.42], [0.3, 0.34, 0.52], [0.05, 0.08, 0.2]],
+  circuit: ['#ff3d9a', [0.9, 0.85, 1.2], [1.0, 0.4, 0.62], [0.3, 0.14, 0.52], [0.03, 0.03, 0.2]],
 }
 // Bake soft contact shadows and pool light once per change. Project the
 // texture onto the actual deck, including sloped faces, with no decal pass.
@@ -420,11 +505,22 @@ function stampPosts(c: CanvasRenderingContext2D, id: MapId) {
 export function bowl(scene: T.Scene) {
   const weather = grain()
   const night = { value: 0 }
-  sky(scene, weather, night)
-  skyline(scene, night)
+  const shared = {
+    neon: { value: new T.Vector3() },
+    haze: { value: new T.Vector3() },
+    skyLow: { value: new T.Vector3() },
+    skyMid: { value: new T.Vector3() },
+    skyHigh: { value: new T.Vector3() },
+    pattern: { value: 0 },
+    night,
+    time: { value: 0 },
+  }
+  sky(scene, weather, night, shared)
+  skyline(scene, shared)
+  const props = arenaProps(scene, shared)
   const arch = new T.Group()
   scene.add(arch)
-  const time = arc(arch, weather)
+  arc(arch, weather, shared.time)
   scene.fog = new T.FogExp2(0x252658, 0.00234)
   const g = new T.BufferGeometry(),
     pos: number[] = [],
@@ -496,18 +592,33 @@ export function bowl(scene: T.Scene) {
     c.restore()
   }
   let current: MapId = 'helix'
+  function paint(id: MapId) {
+    const [hex, deck, low, mid, high] = themes[id] ?? themes.helix!
+    const col = new T.Color(hex).convertLinearToSRGB()
+    shared.neon.value.set(col.r, col.g, col.b)
+    shared.skyLow.value.set(...low)
+    shared.skyMid.value.set(...mid)
+    shared.skyHigh.value.set(...high)
+    shared.haze.value
+      .set(...low)
+      .multiplyScalar(0.2)
+      .addScaledVector(shared.skyMid.value, 0.34)
+    shared.pattern.value = Math.max(0, order.indexOf(id))
+    uniforms.rimLight.value.copy(shared.neon.value)
+    uniforms.deckTint.value.set(...deck)
+    props.dress(shared.pattern.value)
+  }
   const branding = texture(4096, 384, (c) => sign(c, current))
   const footprints = texture(512, 512, (c) => stampPosts(c, current))
   footprints.wrapS = footprints.wrapT = T.ClampToEdgeWrapping
   const uniforms = {
+    ...shared,
     rimLight: { value: new T.Vector3(0.23, 0.54, 1) },
     deckTint: { value: new T.Vector3(1, 1, 1) },
     footprints: { value: footprints },
     stacks: { value: false },
     objective: { value: 0 },
     zone: { value: new T.Vector4(0, 0, 0, 0) },
-    time,
-    night,
     groundUp: { value: new T.Vector3(0, 1, 0) },
     team: { value: new T.Color() },
     base0: { value: teamLights[0] },
@@ -531,6 +642,7 @@ export function bowl(scene: T.Scene) {
     }),
   )
   scene.add(arena)
+  paint(current)
   return {
     ...uniforms,
     arch,
@@ -544,17 +656,9 @@ export function bowl(scene: T.Scene) {
         stampPosts(footprints.image.getContext('2d')!, id)
         footprints.needsUpdate = true
       }
-      const theme = themes[id]
-      if (theme) {
-        const [hex, r, g, b] = theme
-        const col = new T.Color(hex).convertLinearToSRGB()
-        uniforms.rimLight.value.set(col.r, col.g, col.b)
-        uniforms.deckTint.value.set(r, g, b)
-      } else {
-        uniforms.rimLight.value.set(0.23, 0.54, 1)
-        uniforms.deckTint.value.set(1, 1, 1)
-      }
+      paint(id)
     },
+    lite: props.lite,
     setDeck(sumo: boolean) {
       arena.geometry = sumo ? flat : g
     },

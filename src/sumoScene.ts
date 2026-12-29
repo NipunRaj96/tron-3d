@@ -174,7 +174,23 @@ function build(id: 'undertow' | 'switchyard') {
         // Cut away only the part of the rail between the chase camera
         // and the rider. Keep the first-person view intact.
         if(cameraPosition.y>3.0 && dot(delta.xz,delta.xz)<66.0)discard;
-        gl_FragColor=vec4(mix(vec3(.14,.18,.28),colorOut,exp(-.0027*length(delta))),1.);
+        // Trim glows. Everything else is worn plate with seams, lit from the
+        // sun side and by the trim beside it.
+        vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+        float bright=max(colorOut.r,max(colorOut.g,colorOut.b));
+        float trim=smoothstep(.62,.8,bright);
+        vec3 a=abs(n);
+        vec2 face=a.y>.6?world.xz:a.x>a.z?world.zy:world.xy;
+        vec2 cell=abs(fract(face/vec2(1.6,1.15))-.5);
+        float seam=smoothstep(.0,.035,.5-max(cell.x,cell.y));
+        float grime=fract(sin(dot(floor(face/vec2(1.6,1.15)),vec2(12.99,78.23)))*4375.5);
+        float sun=max(0.,dot(n,vec3(.894,.326,-.308)));
+        float rim=pow(1.-abs(dot(n,normalize(delta))),3.);
+        vec3 plate=colorOut*(.42+.5*sun+.18*grime)*(.55+.45*seam)+rim*vec3(.1,.14,.2);
+        float slats=.62+.38*smoothstep(.12,.3,abs(fract(face.x*.9+face.y*.45)-.5));
+        vec3 lit=colorOut*(slats*.78+.3*rim)+.05;
+        vec3 col=mix(plate,lit,trim);
+        gl_FragColor=vec4(mix(vec3(.06,.07,.12),col,exp(-.0027*length(delta))),1.);
       }`,
   })
   const mesh = new T.Mesh(geometry, material)

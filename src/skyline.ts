@@ -3,7 +3,7 @@ import { RIM } from './sim'
 
 // A single batch of stepped towers outside the riding surface. Height, lighting
 // and facade patterns are generated once, with no shadow maps or image downloads.
-export function skyline(scene: T.Scene, night: { value: number }) {
+export function skyline(scene: T.Scene, shared: { night: { value: number } } & object) {
   let seed = 107
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
@@ -12,7 +12,7 @@ export function skyline(scene: T.Scene, night: { value: number }) {
   const towers = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.ShaderMaterial({
-      uniforms: { night },
+      uniforms: shared as never,
       vertexShader: `
     varying vec3 world;
     varying vec3 norm;
@@ -31,6 +31,7 @@ export function skyline(scene: T.Scene, night: { value: number }) {
     }`,
       fragmentShader: `
     uniform float night;
+    uniform vec3 neon,haze,skyLow;
     varying vec3 world;
     varying vec3 norm;
     varying vec2 coord;
@@ -52,16 +53,16 @@ export function skyline(scene: T.Scene, night: { value: number }) {
       vec2 rect=abs(fract(grid)-.5);
       vec2 aa=min(vec2(.38),fwidth(grid)*.54);
       vec2 lit=1.-smoothstep(vec2(.322,.204)-aa,vec2(.332,.214)+aa,rect);
-      vec3 tint=mix(vec3(.23,.59,1.),vec3(1.,.70,.43),step(.72,hash(vec2(id,93.))));
+      vec3 tint=mix(neon+.1,vec3(1.,.78,.5),step(.55,hash(vec2(id,93.))));
       float edge=dim.y-coord.y;
       float rim=(1.-smoothstep(.28,1.14,abs(edge-2.)))*step(.52,hash(vec2(id,3.)));
       float strip=(1.-smoothstep(.32,.99,abs(coord.x-1.25)))*step(.81,hash(vec2(id,4.)));
       float warning=step(dim.x,1.2)*(1.-smoothstep(.4,2.4,edge));
       col+=vec3(.98,.087,.045)*warning;
-      col+=tint*(.17+.83*night)*(rim*.53+strip*.38+lit.x*lit.y*step(.64,pattern)*floorLit*.78);
-      float haze=clamp((distance(cameraPosition,world)-160.)*.0015,.04,.83);
-      vec3 fog=mix(vec3(.716,.443,.664),vec3(.14,.21,.416),night);
-      gl_FragColor=vec4(mix(col,fog,haze),1.);
+      col+=tint*(.62+.38*night)*(rim*.8+strip*.6+lit.x*lit.y*step(.56,pattern)*(.35+.65*floorLit)*1.15);
+      float thick=clamp((distance(cameraPosition,world)-160.)*.0011,.04,.6)*(1.-.45*smoothstep(60.,190.,world.y));
+      vec3 fog=mix(skyLow*.62+haze*.3,haze*.5+vec3(.02,.05,.12),night);
+      gl_FragColor=vec4(mix(col,fog,thick),1.);
     }`,
     }),
     720,
@@ -79,7 +80,7 @@ export function skyline(scene: T.Scene, night: { value: number }) {
     const a = ((i + random()) * Math.PI * 2) / 166
     const district = Math.pow(Math.max(0, Math.sin(a * 5 + 1.74)), 2)
     const r = RIM + 89 + random() * 184
-    const h = 42 + random() * 40 + district * (22 + random() ** 2 * 83)
+    const h = 62 + random() * 52 + district * (34 + random() ** 2 * 120)
     const w = 10 + random() * 22
     segment(a, r, w, w * 0.81, -30, h + 30)
     if (random() > 0.34) segment(a, r, w * 0.7, w * 0.71, h, 6.5)

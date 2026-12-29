@@ -16,12 +16,14 @@ scripts/release-files.txt
 scripts/validate-artifact.mjs
 server.ts
 src/arena.ts
+src/arenaProps.ts
 src/arenaScene.ts
 src/assets/anton.woff2
 src/assets/hangar.webp
 src/audio.ts
 src/benchmark.ts
 src/blade.ts
+src/bladeProps.ts
 src/bladeScene.ts
 src/bowl.ts
 src/course.ts
@@ -46,6 +48,7 @@ src/network.ts
 src/objectives.ts
 src/palette.ts
 src/parkour.ts
+src/parkourProps.ts
 src/parkourScene.ts
 src/performance.ts
 src/preferences.ts

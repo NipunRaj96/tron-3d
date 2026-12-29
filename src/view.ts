@@ -594,7 +594,10 @@ export class View {
       blade = game.objective?.kind === 'blade'
     const death = game.objective?.kind === 'death' || blade || parkour
     this.stadium.visible = !death
-    if (!death) this.uniforms.setMap(game.mapId)
+    if (!death) {
+      this.uniforms.setMap(game.mapId)
+      this.uniforms.lite(this.scale < 0.7)
+    }
     const circuit = game.objective?.kind === 'race' || death
     const flat = !!game.sumo || circuit
     this.uniforms.arch.visible = !flat && game.mapId === 'helix'

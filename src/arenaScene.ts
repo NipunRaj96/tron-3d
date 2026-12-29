@@ -46,16 +46,30 @@ const fragmentShader = `
     } else if(layer<1.5) {
       // Pulsing core behind shutters, with a sawtooth crown on the needles.
       float pulse=.5+.5*cos(world.y*.48-clock*2.3);
-      float mask=crystal ? 1.-smoothstep(.01,.045,abs(panel-.12-.23*tile.y)) : 1.-smoothstep(.19,.26,panel);
-      col*=.65;
-      col+=lamp*(.14+.4*band+.32*pulse+.11*tile.y);
-      col=mix(col,mix(lamp,spark,.46+.34*pulse),mask);
+      if(crystal) {
+        // Light trapped inside cut glass, brightest along the facet edges.
+        float facet=abs(fract(tile.x*10.)-.5);
+        float vein=1.-smoothstep(.01,.05,abs(panel-.12-.23*tile.y));
+        float depth=pow(1.-edge,2.);
+        col=mix(vec3(.07,.02,.2),vec3(.34,.12,.85),depth*.7+.3*fract(floor(tile.x*10.)*.37));
+        col+=spark*vein*(.35+.65*pulse);
+        col+=(lamp+.25)*smoothstep(.45,.5,facet)*.8;
+      } else {
+        // Furnace doors in armour plate, white hot low down and cooling above.
+        vec2 door=vec2(fract(tile.x*12.)-.5,fract(world.y/5.2)-.5);
+        float slot=(1.-smoothstep(.2,.225,abs(door.x)))*(1.-smoothstep(.3,.33,abs(door.y)));
+        float bars=smoothstep(.1,.2,abs(fract(door.y*9.)-.5));
+        float heat=clamp(1.15-tile.y*.8+.22*sin(clock*2.1+floor(tile.x*12.)*2.4+world.y*.4),0.,1.3);
+        col*=.5+.25*step(.46,abs(door.y));
+        col+=lamp*heat*exp(-max(abs(door.x)-.2,0.)*14.)*.3;
+        col=mix(col,mix(vec3(.5,.05,.01),mix(lamp,spark,heat*.75),heat)*(.4+.6*bars),slot);
+      }
     } else if(layer<2.5) {
       col=mix(lamp,spark,.41+.3*cos(tile.x*125.66-clock*2.));
     } else if(layer<3.5) {
       float stripe=fract(18.*tile.x-world.y*.28);
       float cut=smoothstep(.46,.53,stripe)*(1.-smoothstep(.93,1.,stripe));
-      col=mix(col*.54,vec3(1.,.63,.11),cut*.94);
+      col=mix(col*.4,crystal?vec3(.5,.3,1.):vec3(.95,.5,.07),cut*.8);
     } else if(layer<4.5) {
       // A high-contrast rib, visible even against the sun.
       col=mix(col*.67,vec3(.91,.94,1.),1.-band);
@@ -125,8 +139,9 @@ function structures(id: 'foundry' | 'rift', material: T.ShaderMaterial) {
     drum(base, apron, 1, 1, metal)
     // Keep the repeated hazard bands above all points of the sloping deck.
     for (let y = -13; y < apron; y += 3) {
-      drum(y, y + 0.89, 1.004, 1.004, caution)
-      drum(y + 0.92, y + 1.09, 1.004, 1.004, glow)
+      drum(y, y + 0.55, 1.004, 1.004, caution)
+      drum(y + 0.58, y + 0.7, 1.012, 1.012, glow)
+      drum(y + 1.7, y + 1.95, 1.02, 1.02, metal)
     }
     if (id === 'foundry') {
       const crown = h - 5

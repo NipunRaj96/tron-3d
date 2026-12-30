@@ -1,5 +1,5 @@
 import type { Bike, Game } from './sim.ts'
-import { bounce, clamp, moveFlat } from './sim.ts'
+import { bounce, clamp, moveFlat, yawRate } from './sim.ts'
 import { finish } from './objectives.ts'
 import { gpTracks, maps } from './maps.ts'
 export { gpTracks }
@@ -334,11 +334,12 @@ export function gpState(count: number): Grand {
 export function copyGp(o: Grand): Grand {
   return { kind: 'gp', passed: o.passed.slice(), done: o.done.slice(), times: o.times.slice() }
 }
+const gridSlot = (id: number, count: number) => (count === 8 ? (id * 3 + 5) % 8 : id)
 export function gpStart(b: Bike, count: number, id: string) {
   const t = gpTrack(id)
   b.team = b.id
   // Two staggered columns. The host starts sixth and has places to win.
-  const slot = count === 8 ? (b.id * 3 + 5) % 8 : b.id
+  const slot = gridSlot(b.id, count)
   const back = 7 + slot * 5.5
   const i = Math.round(t.n - (back * t.n) / t.length)
   const side = slot % 2 ? 3.6 : -3.6
@@ -401,7 +402,9 @@ export function gpPace(g: Game, id: number) {
   const form = ((g.seed % 1009) * 0.61803 + id * 0.37) % 1
   return 0.7 + g.skill * 0.055 + level * 0.018 + (form - 0.5) * 0.07
 }
-export function gpInput(b: Bike, g: Game, pace = gpPace(g, b.id)) {
+export function gpInput(b: Bike, g: Game, o: Grand, pace = gpPace(g, b.id)) {
+  // Nobody reacts to the lights on the same tick.
+  if (b.bot && g.tick < 2 + (((g.seed % 1009) * 0.27 + b.id * 0.618 * 1.7) % 1) * 22) return 0
   const t = gpTrack(g.mapId),
     at = locate(t, b.p.x, b.p.z),
     gap = t.length / t.n
@@ -418,25 +421,38 @@ export function gpInput(b: Bike, g: Game, pace = gpPace(g, b.id)) {
   // Cut towards the inside of the bend and keep a lane of one's own elsewhere.
   let bend = 0
   for (let j = -3; j <= 5; j++) bend += t.k[(ahead + j + t.n) % t.n] / 9
-  let lane = clamp(bend * 190, -5.6, 5.6) || (((b.id * 5) % 8) - 3.5) * 1.1
-  for (const o of g.bikes) {
-    if (o === b) continue
-    const dx = o.p.x - b.p.x,
-      dz = o.p.z - b.p.z
+  // Leave the grid in one's own column. Lanes only spread out once up to speed.
+  const slot = gridSlot(b.id, g.bikes.length),
+    column = slot % 2 ? 1 : -1
+  const launch = g.tick < 240 && Math.max(0, o.passed[b.id]) < 2
+  let lane = clamp(bend * 190, -5.6, 5.6) || column * (launch ? 3.6 : 1.8 + (slot >> 1) * 1.4)
+  for (const r of g.bikes) {
+    if (r === b) continue
+    const dx = r.p.x - b.p.x,
+      dz = r.p.z - b.p.z
     const front = dx * at.tx + dz * at.tz,
-      right = dz * at.tx - dx * at.tz
-    if (front < 0.5 || front > 7 + b.speed * 0.3 || Math.abs(right) > 2.6 || o.speed > b.speed + 1) continue
-    // Pass on the side with more road.
-    lane = at.off + right > 0 ? at.off + right - 4.2 : at.off + right + 4.2
+      right = dz * at.tx - dx * at.tz,
+      closing = b.speed - r.speed
+    if (front < 0.5 || Math.abs(right) > 2.6) continue
+    // Queue behind a slower starter rather than swerve across the pack. Go
+    // round one who has not moved at all.
+    const queue = launch && (r.speed > 6 || g.tick < 50)
+    if (queue && front < 8 + b.speed * 0.12 && closing > 0) limit = Math.min(limit, r.speed)
+    if (queue || front > 6 + closing * 1.6 || (closing < 1 && r.speed > 6)) continue
+    // Pass on the side already leaned to, unless there is no road left there.
+    const side = Math.abs(right) < 0.4 ? column : right > 0 ? -1 : 1
+    lane = at.off + right + side * 4.2
+    if (Math.abs(lane) > HALF - 1.4) lane = at.off + right - side * 4.2
     break
   }
   lane = clamp(lane, -HALF + 1.6, HALF - 1.6)
   const x = t.x[ahead] - t.tz[ahead] * lane - b.p.x,
     z = t.z[ahead] + t.tx[ahead] * lane - b.p.z
-  const off = Math.atan2(z * b.d.x - x * b.d.z, x * b.d.x + z * b.d.z) - b.turn * 0.1
-  const steer = Math.abs(off) < 0.035 ? 0 : off > 0 ? 8 : 4
+  // The bars take a moment to come back, so let go before the nose is there.
+  const off = Math.atan2(z * b.d.x - x * b.d.z, x * b.d.x + z * b.d.z) - b.turn * yawRate(b.speed, 0, 0) * 0.1
+  const steer = Math.abs(off) < 0.04 ? 0 : off > 0 ? 8 : 4
   const boost = !b.cooldown && limit > b.speed + 14 && b.speed > 20 && Math.abs(off) < 0.1 && g.skill > 0
-  return steer | (b.speed > limit + 1.5 ? 2 : b.speed < limit ? 1 : 0) | (boost ? 16 : 0)
+  return steer | (b.speed > limit + 3 ? 2 : b.speed < limit ? 1 : 0) | (boost ? 16 : 0)
 }
 export function gpStep(g: Game, o: Grand) {
   const t = gpTrack(g.mapId),
@@ -446,7 +462,7 @@ export function gpStep(g: Game, o: Grand) {
     const home = o.done.includes(b.id)
     // Bikes roll on by themselves after the flag.
     if ((b.bot || home) && (home || g.tick === 1 || g.tick % every === b.id % every))
-      b.keys = gpInput(b, g, home ? 0.6 : undefined)
+      b.keys = gpInput(b, g, o, home ? 0.6 : undefined)
     gpMove(b, b.keys, g.mapId)
     const stats = g.stats[b.id]
     stats.top = Math.max(stats.top, Math.round(b.speed * 3.6))

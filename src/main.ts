@@ -6,6 +6,7 @@ import {
   EDGE,
   isRunner,
   LOCK_TIME,
+  lockTime,
   onDeck,
   RAMP,
   ramps,
@@ -472,7 +473,7 @@ $('records')?.addEventListener('click', () => {
 })
 const rules: Record<keyof typeof events, string> = {
   blade:
-    'Six rounds, one life each. Teams swap roles every round. Runners race across the bridge. Defenders ride below and jump over it from the ramps, leaving a wall of light for four seconds. Four safe points shield a runner, but they slow you down. The first runner across gets guided missiles: drop down, point your bike at a defender for two seconds, then press F. If that runner is knocked out, the next one home takes over. Fall off early and you can ride a ramp back up.',
+    'Six rounds, one life each. Teams swap roles every round. Runners race across the bridge. Defenders ride below and jump over it from the ramps, leaving a wall of light for four seconds. Four safe points shield a runner, but they slow you down. Every runner who gets across wins guided missiles: drop down, point your bike at a defender for two seconds, then press F. Fall off early and you can ride a ramp back up.',
   gp: 'Eight bikes, no lethal trails. Finish in the top 3 to open the next track. Bots get quicker as you go. Brake in a straight line before the bend, then accelerate out of it. The gravel and the barrier only cost you speed. Every rider brings their own unlocked tracks to a room.',
   parkour:
     'Hold the throttle and aim for the centre of each landing. Use boost to clear long gaps. Line up the next platform before you launch.',
@@ -1530,7 +1531,7 @@ function instruments(g: Game) {
             ? 'BRAKE BEFORE THE BEND  /  TOP 3 OPENS THE NEXT TRACK'
             : g.objective?.kind === 'blade'
               ? isRunner(b, g.objective)
-                ? 'BRAKE FOR LIGHT WALLS  /  FIRST ACROSS GETS MISSILES'
+                ? 'BRAKE FOR LIGHT WALLS  /  GET ACROSS TO WIN MISSILES'
                 : 'JUMP THE BRIDGE  /  YOUR LIGHT STOPS RUNNERS'
               : g.objective?.kind === 'parkour'
                 ? 'POWER OVER YELLOW RAMPS  /  FIRST BIKE WINS'
@@ -2405,13 +2406,13 @@ function objectiveHud(g: Game) {
     else if (lap > (parseInt(lastObjective) || 1)) notice = lap === t.laps ? 'FINAL LAP' : 'LAP ' + lap
   } else if (o.kind === 'blade') {
     const runs = isRunner(b, o),
-      armed = o.armed === player,
+      armed = o.done.includes(player),
       high = onDeck(b),
       foe = closestRival(g, b),
-      aimedAt = armed ? g.bikes[o.target] : undefined,
-      charge = Math.min(1, (g.tick - o.since) / LOCK_TIME)
+      aimedAt = armed ? g.bikes[o.targets[player]] : undefined,
+      charge = Math.min(1, lockTime(b, g, o) / LOCK_TIME)
     const inbound = o.shots.some((s) => s.target === player),
-      locked = !runs && o.armed >= 0 && o.target === player
+      locked = !runs && o.done.some((id) => g.bikes[id].alive && o.targets[id] === player)
     let dest: { x: number; z: number } | undefined = foe?.p
     if (!runs) {
       const plan = bestRamp(g, b, o)
@@ -2423,7 +2424,16 @@ function objectiveHud(g: Game) {
         const { ramp } = plan
         const lined = Math.abs(b.p.x - ramp.x) < RAMP.half && b.p.z * ramp.side > RAMP.lip
         dest = { x: ramp.x, z: ramp.side * (lined ? 0 : RAMP.foot + 6) }
-        label = 'JUMP IN FRONT OF A RUNNER  ·  ' + Math.ceil(Math.max(0, plan.eta)) + ' S'
+        // On the run-up, say whether this jump would land in front of the runner.
+        const spare = plan.eta - (Math.abs(b.p.z) - RAMP.lip) / Math.max(24, b.speed)
+        label =
+          lined && b.d.z * ramp.side < -0.5
+            ? spare > 1
+              ? 'EASY  ·  RUNNER IS ' + Math.ceil(plan.eta) + ' S AWAY'
+              : spare > -0.3
+                ? 'GO  ·  JUMP NOW'
+                : 'TOO LATE  ·  TRY THE NEXT RAMP'
+            : 'LINE UP WITH THE RAMP  ·  ' + Math.ceil(Math.max(0, plan.eta)) + ' S'
       } else label = 'CUT ACROSS THE RUNNER'
     } else if (armed && high) {
       dest = { x: b.p.x + 40, z: b.p.z }
@@ -2438,9 +2448,6 @@ function objectiveHud(g: Game) {
           : document.body.classList.contains('touch')
             ? 'LOCKED  ·  TAP FIRE'
             : 'LOCKED  ·  PRESS F'
-    } else if (o.done.includes(player)) {
-      dest = { x: b.p.x + 40, z: b.p.z }
-      label = high ? 'NEXT IN LINE  ·  WAIT HERE' : 'NEXT IN LINE  ·  STAY ALIVE'
     } else if (!high && !b.air && b.p.y < 1) {
       const back = ramps
         .filter((r) => r.side === (Math.sign(b.p.z) || 1))
@@ -2474,10 +2481,10 @@ function objectiveHud(g: Game) {
       angle = Math.atan2(dz * b.d.x - dx * b.d.z, dx * b.d.x + dz * b.d.z)
     }
     document.body.classList.toggle('armed', armed && !high)
-    token = [o.round, o.armed, Number(inbound), o.shots.length].join('/')
-    const [, before, hot] = lastObjective.split('/').map(Number)
-    if (armed && before !== player) notice = 'MISSILES ONLINE'
-    else if (o.armed >= 0 && before < 0) notice = runs ? 'TEAMMATE HAS MISSILES' : 'RUNNER HAS MISSILES'
+    token = [o.round, o.done.length, Number(inbound), o.shots.length, Number(armed)].join('/')
+    const [, before, hot, , had] = lastObjective.split('/').map(Number)
+    if (armed && !had) notice = 'MISSILES ONLINE'
+    else if (o.done.length > before) notice = runs ? 'TEAMMATE HAS MISSILES' : 'RUNNER HAS MISSILES'
     else if (inbound && !hot) notice = 'MISSILE INCOMING'
     text('round', 'ROUND ' + (o.round + 1) + ' / ' + ROUNDS + '  /  ' + (runs ? 'RUN' : 'DEFEND'))
     text('clock', duration(Math.max(0, o.until - g.tick)))

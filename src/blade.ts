@@ -21,13 +21,13 @@ export type Hunt = {
   round: number
   // The team that runs this round. The other one defends.
   runners: number
-  // Finishing order. The first one still riding holds the missiles.
+  // Everyone who has crossed the bridge, in order. Each of them has missiles.
   done: number[]
-  armed: number
   // The tick at which the defenders win. Reaching the missiles buys time.
   until: number
-  target: number
-  since: number
+  // By rider: who they are locking on to, and since which tick.
+  targets: number[]
+  since: number[]
   shots: Missile[]
   // The ramp each defending bot has settled on.
   plans: number[]
@@ -43,7 +43,7 @@ export const DECK = 8,
   START_X = -430,
   BLADE_FINISH = 430,
   DECK_START = START_X - 14,
-  // Room past the finish to wait for a turn with the missiles.
+  // Room past the finish to slow down before the drop.
   DECK_END = BLADE_FINISH + 34,
   LIMIT_X = 560,
   LIMIT_Z = 120
@@ -61,18 +61,26 @@ export function bladeState(runners = 1, round = 0): Hunt {
     round,
     runners,
     done: [],
-    armed: -1,
     until: BLADE_TIME,
-    target: -1,
-    since: 0,
+    targets: [],
+    since: [],
     shots: [],
     plans: [],
   }
 }
 export function copyBlade(o: Hunt): Hunt {
-  return { ...o, done: o.done.slice(), plans: o.plans.slice(), shots: o.shots.map((a) => ({ ...a })) }
+  return {
+    ...o,
+    done: o.done.slice(),
+    plans: o.plans.slice(),
+    targets: o.targets.slice(),
+    since: o.since.slice(),
+    shots: o.shots.map((a) => ({ ...a })),
+  }
 }
 export const isRunner = (b: Bike, o: Hunt) => b.team === o.runners
+export const lockTime = (b: Bike, g: Game, o: Hunt) =>
+  (o.targets[b.id] ?? -1) < 0 ? 0 : g.tick - o.since[b.id]
 export const onDeck = (b: Bike) => b.p.y > DECK - 1 && Math.abs(b.p.z) <= EDGE && b.p.x < DECK_END
 export function bladeStart(b: Bike, count: number, o: Hunt) {
   const lane = Math.floor(b.id / 2)
@@ -191,7 +199,9 @@ export function bladeMove(b: Bike, keys: number, o: Hunt) {
   if (r) {
     const rise = (2 * RAMP.height * (RAMP.foot - p.z * r.side)) / (RAMP.foot - RAMP.lip) ** 2
     b.n.set(0, 1, rise * r.side).normalize()
-    b.d.projectOnPlane(b.n).normalize()
+    // Tilt the bike without turning it. Projecting onto the slope would shorten
+    // only the uphill part each tick and steer the bike off the side.
+    b.d.setY(-b.d.z * rise * r.side).normalize()
   }
 }
 // Light that a defender trails across the causeway falls onto its deck.
@@ -285,7 +295,7 @@ function pilot(g: Game, b: Bike, o: Hunt) {
           (m) => m.alive && m.team === b.team && m.p.distanceToSquared(low.p) < b.p.distanceToSquared(low.p),
         ).length
       : 0
-    if (low && closer < 2 && (!plan || low.id === o.armed || (b.id >> 1) % 2 === 0)) {
+    if (low && closer < 2 && (!plan || o.done.includes(low.id) || (b.id >> 1) % 2 === 0)) {
       const lead = clamp(b.p.distanceTo(low.p) / 45, 0.35, 1.5) * low.speed + 5
       return to(b, low.p.x + low.d.x * lead, low.p.z + low.d.z * lead, 58)
     }
@@ -304,7 +314,7 @@ function pilot(g: Game, b: Bike, o: Hunt) {
     const lane = ((b.id >> 1) - 1.5) * 3.2 + (nerve - 0.5) * 5
     const ride = to(b, b.p.x + 26, lane, 42 + skill * 5 + nerve * 8)
     const stop = (b.speed * b.speed) / 86 + 5
-    const reach = stop + b.speed * [0.12, 0.3, 0.42][skill]
+    const reach = stop + b.speed * [0.12, 0.2, 0.28][skill]
     for (const r of rivals) {
       // Light already across the deck.
       if (
@@ -325,24 +335,22 @@ function pilot(g: Game, b: Bike, o: Hunt) {
       if (!r.alive || !jump || r.d.z * jump.side > -0.6 || r.speed < 22) continue
       const ahead = jump.x - b.p.x,
         due = (r.p.z * jump.side) / r.speed
-      if (ahead > stop && ahead < stop + 14 + skill * 5 && due < 0.75 + skill * 0.25) return (ride & 12) | 2
+      // Nobody reads every jump, not even an expert.
+      const spotted = (nerve * 7 + jump.x * 0.0137 + r.id * 0.29 + 9) % 1 < [0.35, 0.5, 0.65][skill]
+      if (spotted && ahead > stop && ahead < stop + 14 + skill * 3 && due < 0.75 + skill * 0.1)
+        return (ride & 12) | 2
     }
     const clear = rivals.every((r) => !r.alive || Math.abs(r.p.x - b.p.x) > 60)
     return ride | (skill && clear && !b.cooldown ? 16 : 0)
   }
-  // Second in line. Wait up here, out of reach, until the missiles are free.
-  if (onDeck(b) && b.id !== o.armed) {
-    const spot = DECK_END - 8 - o.done.indexOf(b.id) * 4
-    return b.speed * b.speed > 80 * Math.max(0.1, spot - b.p.x) ? 2 : to(b, b.p.x + 20, 0, 9)
-  }
   const foe = closestRival(g, b)
-  if (b.id === o.armed && foe) {
+  if (o.done.includes(b.id) && foe) {
     if (b.p.y > 1) return to(b, b.p.x + 40, b.p.z, 40)
     // Aim from a distance. Chasing means riding into their light, and a parked
     // bike cannot turn, so break away first when a defender is too close.
-    const prey = g.bikes[o.target] ?? foe
+    const prey = g.bikes[o.targets[b.id]] ?? foe
     const near = foe.p.distanceTo(b.p)
-    if (near < 45 && (o.target < 0 || g.tick - o.since < 50)) {
+    if (near < 45 && lockTime(b, g, o) < 50) {
       const away = b.p.clone().addScaledVector(b.d, 40)
       away.x += ((b.p.x - foe.p.x) / near) * 30 - b.p.x * 0.09
       away.z += ((b.p.z - foe.p.z) / near) * 30 - b.p.z * 0.4
@@ -357,11 +365,11 @@ function pilot(g: Game, b: Bike, o: Hunt) {
       }),
     )
     const drive = lethal ? steerTo(b, rivals, tick, skill, prey.p) : to(b, prey.p.x, prey.p.z, 24)
-    return drive | (tick - o.since >= LOCK_TIME && o.target >= 0 ? FIRE : 0)
+    return drive | (lockTime(b, g, o) >= LOCK_TIME ? FIRE : 0)
   }
   // Knocked off. Ride back up from the next ramp ahead, slowly enough to land.
   const back = ramps.find((r) => r.x > b.p.x - 20 && r.side === (Math.sign(b.p.z) || 1))
-  if (back && !o.done.includes(b.id)) {
+  if (back) {
     const danger = steerTo(b, rivals, tick, skill, foe?.p ?? b.p)
     const near = rivals.some((r) => r.trail.some((q) => q.p.distanceToSquared(b.p) < 260 && q.p.y < 3))
     return near && b.p.y < 1 ? danger : climb(b, back, 21)
@@ -386,34 +394,32 @@ function aimed(b: Bike, r: Bike | undefined, o: Hunt) {
   // Close up, a small swerve is a wide angle.
   return len < 210 && facing > (len < 30 ? 0.75 : 0.88) ? facing : -1
 }
-function weapon(g: Game, o: Hunt) {
-  if (!g.bikes[o.armed]?.alive) {
-    o.armed = o.done.find((id) => g.bikes[id].alive) ?? -1
-    o.target = -1
-  }
-  const b = g.bikes[o.armed]
-  if (!b || b.p.y > DECK - 1) return
+function weapon(g: Game, b: Bike, o: Hunt) {
+  // They only work on the lower level, never from the safety of the bridge.
+  if (b.p.y > DECK - 1) return
+  let target = o.targets[b.id] ?? -1
   // Looking away drains the lock four times as fast as it builds.
-  if (o.target >= 0 && aimed(b, g.bikes[o.target], o) < 0) {
-    o.since += 4
-    if (o.since >= g.tick || !g.bikes[o.target].alive) o.target = -1
+  if (target >= 0 && aimed(b, g.bikes[target], o) < 0) {
+    o.since[b.id] += 4
+    if (o.since[b.id] >= g.tick || !g.bikes[target].alive) target = -1
   }
-  if (o.target < 0) {
+  if (target < 0) {
     let best = 0
     for (const r of g.bikes) {
       if (o.shots.some((s) => s.target === r.id)) continue
       const value = aimed(b, r, o)
       if (value <= best) continue
       best = value
-      o.target = r.id
+      target = r.id
     }
-    o.since = g.tick
+    o.since[b.id] = g.tick
   }
-  if (o.target < 0 || aimed(b, g.bikes[o.target], o) < 0 || !(b.keys & FIRE) || g.tick - o.since < LOCK_TIME)
+  o.targets[b.id] = target
+  if (target < 0 || aimed(b, g.bikes[target], o) < 0 || !(b.keys & FIRE) || lockTime(b, g, o) < LOCK_TIME)
     return
   o.shots.push({
     by: b.id,
-    target: o.target,
+    target,
     x: b.p.x,
     y: b.p.y + 1.4,
     z: b.p.z,
@@ -422,7 +428,7 @@ function weapon(g: Game, o: Hunt) {
     dz: b.d.z,
     t: g.tick,
   })
-  o.target = -1
+  o.targets[b.id] = -1
 }
 function fly(g: Game, o: Hunt) {
   o.shots = o.shots.filter((s) => {
@@ -481,7 +487,7 @@ export function bladeStep(g: Game, o: Hunt) {
     b.idle = b.speed < 2 && !b.air && b.p.y < 1 ? b.idle + 1 : 0
     if (b.idle >= PARK_LIMIT) eliminate(g, b, -3)
   }
-  weapon(g, o)
+  for (const b of g.bikes) if (b.alive && o.done.includes(b.id)) weapon(g, b, o)
   fly(g, o)
   const left = [0, 0]
   for (const b of g.bikes) left[b.team] += Number(b.alive)

@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { sky } from './deathScene'
 import { type Bike, type Game, LIFE } from './sim'
 import { teamLights } from './palette'
-import { BLADE_FINISH, DECK, EDGE, LOCK_TIME } from './blade'
+import { BLADE_FINISH, DECK, EDGE, LOCK_TIME, lockTime } from './blade'
 import { BEAM, energy, FLARE, fortress, grainTexture, ground, halos, lightCards, LOCK } from './bladeProps'
 
 // A guided missile, about 2.6 m long with its nose along +z: hot tip, team body.
@@ -115,8 +115,9 @@ export function bladeScene(scene: T.Scene, night: { value: number }) {
       to.set(from.x - (s.dx / len) * 18, from.y - (s.dy / len) * 18, from.z - (s.dz / len) * 18)
       cards.add(BEAM, from, 0.7, c, 1, 1, 0, to)
     }
-    const armed = g.bikes[o.armed]
-    if (armed?.alive)
+    for (const id of o.done) {
+      const armed = g.bikes[id]
+      if (!armed.alive) continue
       for (const side of [-1, 1]) {
         const { p, d } = armed
         draw.position.copy(p).addScaledVector(d, -0.5)
@@ -127,9 +128,9 @@ export function bladeScene(scene: T.Scene, night: { value: number }) {
         from.copy(draw.position).addScaledVector(d, -0.75)
         cards.add(FLARE, from, 0.8, teamLights[armed.team], 0.8, 0.3)
       }
-    const prey = g.bikes[o.target]
-    if (prey?.alive) {
-      const charge = Math.min(1, (g.tick - o.since) / LOCK_TIME),
+      const prey = g.bikes[o.targets[id]]
+      if (!prey?.alive) continue
+      const charge = Math.min(1, lockTime(armed, g, o) / LOCK_TIME),
         locked = charge >= 1,
         flash = locked ? 1.2 + 0.5 * Math.sin(g.tick * 0.8) : 0.75,
         colour = locked ? 0xff1a22 : 0xffa51c
@@ -140,8 +141,8 @@ export function bladeScene(scene: T.Scene, night: { value: number }) {
       if (locked) cards.add(FLARE, to, 2.2, colour, flash * 0.6, 0.6)
     }
     for (const r of g.bikes) if (r.team !== o.runners) wall(g, r)
-    // The prize: a missile turning over the finish until someone claims it.
-    if (o.armed === -1) {
+    // The prize: a missile turning over the finish while anyone can still claim it.
+    if (g.bikes.some((r) => r.alive && r.team === o.runners && !o.done.includes(r.id))) {
       const spin = g.tick * 0.025
       draw.position.set(BLADE_FINISH, DECK + 26, 0)
       dart(4.2, teamLights[o.runners], Math.sin(spin) * 0.55, 1, Math.cos(spin) * 0.55)

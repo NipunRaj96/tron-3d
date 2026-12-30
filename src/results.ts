@@ -52,7 +52,7 @@ export function board(g: Game, player: number, names: string[] = []) {
                 ? 'OUT'
                 : !isRunner(b, o)
                   ? 'DEFEND'
-                  : o.armed === b.id
+                  : o.done.includes(b.id)
                     ? 'MISSILES'
                     : 'RUN'
               : o.kind === 'gp'

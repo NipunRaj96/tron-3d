@@ -118,10 +118,29 @@ test('A runner who falls survives, and can ride a ramp back up', () => {
   }
   assert(onDeck(runner) && !runner.air)
 })
-test('Only the first runner home gets missiles, which need a two second lock and a button', () => {
+test('A ramp never turns the bike, so a rough approach still jumps', () => {
+  const r = ramps[4]
+  for (const degrees of [-25, -10, -3, 3, 10, 25]) {
+    const { g } = create(2)
+    const b = g.bikes[0],
+      a = (degrees * Math.PI) / 180
+    g.bikes[1].p.set(-400, DECK, 0)
+    b.p.set(r.x - Math.tan(a) * 26, 0, r.side * (RAMP.foot + 6))
+    b.d.set(Math.sin(a), 0, -r.side * Math.cos(a))
+    b.speed = 32
+    b.keys = 1
+    const heading = Math.atan2(b.d.x, -b.d.z)
+    while (!b.air && g.tick < 200) g.step()
+    assert(b.p.y > DECK && Math.abs(b.p.x - r.x) < RAMP.half + 2, degrees + ' degrees slid off')
+    assert(Math.abs(Math.atan2(b.v.x, -b.v.z) - heading) < 0.03, 'ramp steered the bike')
+    while (b.air) g.step()
+    assert(b.p.z * r.side < -RAMP.lip, degrees + ' degrees fell short')
+  }
+})
+test('Every runner home gets missiles, which need a two second lock and a button', () => {
   const { g, o } = create(4)
   const [foe, first, spare, second] = g.bikes
-  spare.p.set(-500, 0, -110)
+  spare.p.set(BLADE_FINISH + 10, 0, -90)
   foe.p.set(BLADE_FINISH + 10, 0, 90)
   for (const [b, x] of [
     [first, 1],
@@ -133,33 +152,40 @@ test('Only the first runner home gets missiles, which need a two second lock and
   }
   run(g, 25)
   assert.deepEqual(o.done, [1, 3])
-  assert.equal(o.armed, 1)
   // No shooting from the safety of the bridge.
-  second.keys = 2
-  first.p.set(BLADE_FINISH + 10, 0, 30)
-  first.d.set(0, 0, 1)
-  first.air = false
-  first.speed = 0
-  first.keys = FIRE
+  first.keys = second.keys = FIRE
+  first.speed = second.speed = 0
+  run(g, LOCK_TIME + 5)
+  assert.equal(o.shots.length, 0)
+  for (const [b, side] of [
+    [first, 1],
+    [second, -1],
+  ] as const) {
+    b.p.set(BLADE_FINISH + 10, 0, 30 * side)
+    b.d.set(0, 0, side)
+    b.air = false
+    b.keys = FIRE
+  }
   run(g, LOCK_TIME - 5)
   assert.equal(o.shots.length, 0)
-  first.keys = 0
+  first.keys = second.keys = 0
   run(g, 20)
   assert.equal(o.shots.length, 0)
-  first.keys = FIRE
+  first.keys = second.keys = FIRE
   run(g, 2)
-  assert.equal(o.shots.length, 1)
+  assert.deepEqual(o.shots.map((s) => [s.by, s.target]).sort(), [
+    [1, 0],
+    [3, 2],
+  ])
   run(g, 90)
-  assert(!foe.alive)
-  assert.equal(g.stats[1].kos, 1)
-  // The next finisher inherits them.
-  first.alive = false
-  run(g, 1)
-  assert.equal(o.armed, 3)
+  assert(!foe.alive && !spare.alive)
+  assert.equal(g.winner, 1)
+  assert.deepEqual([g.stats[1].kos, g.stats[3].kos], [1, 1])
 })
 test('Round state survives a snapshot, a replay and a restored room', () => {
   const { g, o } = create(8)
   o.done = [5, 1]
+  o.targets[5] = 0
   g.step()
   const replay = new Replay(8)
   replay.record(g)
@@ -168,7 +194,7 @@ test('Round state survives a snapshot, a replay and a restored room', () => {
   for (const other of [copy, loadGame(saveGame(g)), replay.read(g.tick)]) {
     const state = other.objective
     assert(state?.kind === 'blade')
-    assert.equal(state.armed, 5)
+    assert.equal(state.since.length, o.since.length)
     assert.deepEqual(state.done, [5, 1])
     assert.equal(state.runners, 1)
   }

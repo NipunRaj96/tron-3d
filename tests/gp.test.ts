@@ -81,7 +81,7 @@ test('Bots finish cleanly, a good rider can win and a parked one comes last', ()
       const { g, o } = create(id)
       g.skill = 0
       while (g.status !== 'over' && g.tick < 60 * 200) {
-        g.bikes[0].keys = pro && !o.done.includes(0) ? gpInput(g.bikes[0], g, 0.95) : 0
+        g.bikes[0].keys = pro && !o.done.includes(0) ? gpInput(g.bikes[0], g, o, 0.95) : 0
         g.step()
       }
       assert.equal(g.status, 'over')

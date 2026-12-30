@@ -89,7 +89,7 @@ A match is six rounds with one life each. The first role is random and teams swa
 
 - **Runners** race across the bridge. Watch the ramps and brake for walls of light. Four safe points shield both sides, but their field slows you to 75 km/h. If you fall off, you can ride a ramp back up.
 - **Defenders** ride underneath. Jump over the bridge from a ramp to leave a wall of light across it for up to four seconds. Your light also stops runners on the lower level.
-- The **first runner across** gets unlimited guided missiles. Drop to the lower level, point the bike at a defender for two seconds to lock on, then press **F** or tap **Fire**. One missile takes out one bike. If the armed runner is knocked out, the next one home takes over.
+- **Every runner who gets across** has unlimited guided missiles. Drop to the lower level, point the bike at a defender for two seconds to lock on, then press **F** or tap **Fire**. One missile takes out one bike.
 - Defenders win a round by stopping every runner or running out the clock. Teammates cannot hurt each other.
 
 ## Parkour

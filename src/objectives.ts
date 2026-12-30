@@ -210,17 +210,19 @@ export function flagStep(g: Game, o: Flags) {
     finish(g, g.score[0] === g.score[1] ? -1 : Number(g.score[1] > g.score[0]))
 }
 
-function channel(sector: number, id: number, passed: number) {
-  const drift = (((id * 5 + passed * 3) % 7) - 3) * 1.58
+function channel(sector: number, seat: number, passed: number, plan = 0) {
+  // The two rivals in a pair trade lines from one match to the next.
+  const id = seat ^ (plan & 1)
+  const drift = (((id * 5 + passed * 3 + (plan >> 1)) % 7) - 3) * 1.58
   const outer = (id + Math.floor(passed / SECTORS)) % 2
   return [132, 115, outer ? 149 : 109, 130, 144, 111, outer ? 135 : 105, outer ? 151 : 119][sector] + drift
 }
 // Aim at the next open channel. Re-evaluate only on the bot's reaction tick.
-export function circuitAim(b: Bike, o: Circuit, target: Vector3) {
+export function circuitAim(b: Bike, o: Circuit, target: Vector3, plan = 0) {
   const passed = o.passed[b.id]
   const a = Math.atan2(b.p.z, b.p.x)
   const sector = Math.floor(a / ARC + SECTORS + 0.65) % SECTORS
-  const goal = channel(sector, b.id, passed)
+  const goal = channel(sector, b.id, passed, plan)
   const r = Math.hypot(b.p.x, b.p.z)
   const upcoming = (sector + 0.5) * ARC - a
   const distance = Math.max(0, Math.atan2(Math.sin(upcoming), Math.cos(upcoming)) * r)

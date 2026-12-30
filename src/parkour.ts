@@ -53,8 +53,11 @@ const crushers = [
   { x: 357, z: -11, r: 9, travel: 5 },
   { x: 428, z: 12, r: 9, travel: 5 },
   { x: 522, z: 0, r: 6, travel: 7 },
-  { x: 875, z: 0, r: 8, travel: 9 },
-  { x: 1010, z: 0, r: 8, travel: 9 },
+  // One press on the inner shoulder of each branch. The outside always stays open.
+  { x: 875, z: -24.5, r: 5, travel: 4 },
+  { x: 875, z: 24.5, r: 5, travel: 4 },
+  { x: 1010, z: -17, r: 6, travel: 4 },
+  { x: 1010, z: 17, r: 6, travel: 4 },
   { x: 1557, z: 0, r: 5, travel: 7 },
 ]
 export const parkourObstacles = (id: string) => (id === 'skyrail' ? needles : crushers)
@@ -99,10 +102,17 @@ export function parkourStart(b: Bike, count: number, o: DeathRace, id: string) {
   const n = o.passed[b.id],
     x = checkpoints[n]
   const slot = (((b.id % 2) ^ Number(o.flip)) * count) / 2 + Math.floor(b.id / 2)
-  const z = center(x, id) + (slot - (count - 1) / 2) * (n ? 3.8 : 5)
+  const lane = slot - (count - 1) / 2
+  // After a crash, restart on a branch's own line and face along it. Straight
+  // ahead from a fork is a drop.
+  const side = lane < 0 ? -1 : 1
+  const spread = (Math.abs(lane) - (count / 2 - 1) / 2 - 0.5) * 0.9
+  const z = n ? line(x, id, side, spread) : center(x, id) + lane * 5
   b.p.set(x, parkourLevel(x, z, id), z)
   b.old.copy(b.p)
   b.d.set(1, 0, 0)
+  if (n) b.d.z = (line(x + 45, id, side, spread) - z) / 45
+  b.d.normalize()
 }
 
 export function parkourBlocked(b: Bike, tick: number, id: string) {
@@ -208,7 +218,9 @@ export function parkourInput(b: Bike, g: Game) {
   const look = 16 + b.speed * 0.15
   let target = line(x + look, id, side, slot)
   // Steer clear of where a moving obstacle will be on arrival.
-  const next = parkourObstacles(id).find((p) => p.x + p.r > x && p.x - x < 60)
+  const next = parkourObstacles(id)
+    .filter((p) => p.x + p.r > x && p.x - x < 60)
+    .sort((p, q) => p.x - q.x || Math.abs(p.z - target) - Math.abs(q.z - target))[0]
   if (next) {
     const z = parkourObstacleZ(next, g.tick + ((next.x - x) * 60) / Math.max(20, b.speed))
     const clear = next.r + 3

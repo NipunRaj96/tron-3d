@@ -356,6 +356,11 @@ function bot(b: Bike, g: Game, d: Dome) {
   const dist = Math.hypot(dx, dz)
   const v = b.v.dot(b.d)
   const stopping = Math.max(0, v) ** 2 / 76
+  // Pinned against metal, a bike cannot roll, so it cannot turn. Back off first.
+  // Each bot holds reverse for part of a repeating window, long enough to clear.
+  const pinned = walls.some((w) => clearance(b.p, w) < 9) && gap > d.radius
+  if (pinned && (v < -0.5 || Math.abs(v) < 2) && (g.tick + 17 * b.id) % 90 < 45 && g.tick > 60)
+    return (steer ^ 12) | 2
   if (!attacking && dist < 1.1) return v > 3 ? 3 : 0
   // Ride a tight arc round to face the target. A bike cannot turn at rest.
   if (Math.abs(heading) > 1.19) return steer | (v > 14 ? 3 : v < 9 ? 1 : 0)

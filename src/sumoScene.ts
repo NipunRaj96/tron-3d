@@ -134,7 +134,7 @@ function build(id: 'undertow' | 'switchyard') {
         }
       }
       if (half === 27) {
-        const gap = inward * 19.5 - z
+        const gap = -inward * 19.5 - z
         part(box, steel, 0, 8.57, gap, 2.96, 1.07, 27)
         part(box, gold, 0, 7.99, gap, 3.02, 0.16, 26)
         for (let i = -5; i <= 5; i++) part(box, ink, 0, 8.57, gap + i * 2, 3.08, 0.76, 0.71, 0, 0.51)

@@ -488,7 +488,7 @@ function objectiveAI(b: Bike, g: Game, o: Objective) {
   side.crossVectors(b.d, b.n)
   const race = o.kind === 'race'
   let brake = false
-  if (race) brake = circuitAim(b, o, aim)
+  if (race) brake = circuitAim(b, o, aim, g.seed % 14)
   else {
     flagAim(b, g, o, aim)
     chooseCrossing(b, g.mapId, aim)
@@ -644,6 +644,8 @@ export class Game {
   practice = false
   lesson = false
   skill = 1
+  // Varies what the bots try, so a rematch is a new fight.
+  seed: number
   mapId: MapId
   threeLives: boolean
   sumo?: Dome
@@ -660,6 +662,7 @@ export class Game {
     const selected = matchMap(mapId, format, teams)
     if (!selected) throw Error('Map does not support these rules')
     this.mapId = selected
+    this.seed = seed >>> 0
     if (format) {
       if (teams || threeLives) throw Error('Conflicting match rules')
       this.objective = objectives(format, count)
@@ -748,7 +751,7 @@ export class Game {
       if (b.bot && (this.tick === 1 || this.tick % reaction === (b.id * 2) % reaction))
         b.keys = o
           ? objectiveAI(b, this, o)
-          : ai(b, this.bikes, this.tick, this.score[0] + this.score[1], this.skill, this.mapId)
+          : ai(b, this.bikes, this.tick, this.score[0] + this.score[1] + (this.seed % 97), this.skill, this.mapId)
       if (o?.kind === 'death') deathMove(b, b.keys)
       else if (o?.kind === 'parkour') parkourMove(b, b.keys, this.mapId)
       else move(b, b.keys, circuit, this.mapId)

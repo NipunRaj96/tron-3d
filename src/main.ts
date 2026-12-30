@@ -490,7 +490,7 @@ $('records')?.addEventListener('click', () => {
 })
 const rules: Record<keyof typeof events, string> = {
   blade:
-    'Six rounds, one life each. Teams swap roles every round. Runners race across the bridge. Defenders ride below and jump over it from the ramps, leaving a wall of light for four seconds. Four safe points shield a runner. Every runner who gets across wins guided missiles: drop down, point your bike at a defender for two seconds, then press Space, F or click. Runners ride at 80 km/h and defenders at 120. A runner who has crossed also gets 120. Fall off early and you can ride a ramp back up.',
+    'Six rounds, one life each. Teams swap roles every round. Runners cross the bridge. Defenders jump over it from the ramps and leave a wall of light for four seconds. Safe points protect runners. Get across to win missiles: drop down, aim at a defender for two seconds, then press Space, F or click. Runners ride at 80 km/h. Defenders, and runners who have crossed, ride at 120. Fell off? Ride a ramp back up.',
   gp: 'Eight bikes, no lethal trails. Finish in the top 3 to open the next track. Bots get quicker as you go. Brake in a straight line before the bend, then accelerate out of it. The gravel and the barrier only cost you speed. Every rider brings their own unlocked tracks to a room.',
   parkour:
     'Hold the throttle and aim for the centre of each landing. Use boost to clear long gaps. Line up the next platform before you launch.',
@@ -501,7 +501,7 @@ const rules: Record<keyof typeof events, string> = {
   sumo: 'Push rivals out of the blue dome. You can leave and come back. The centre of your bike must be inside when time runs out. If everyone is outside, the closest bike wins. Each new dome gets smaller. Trails are safe. Amber arrows warn of a side or rear hit.',
   ctf: 'Ride through the other team’s flag. Bring it back while your own flag is home. Touch a dropped team flag to recover it, or wait 12 seconds. First to three captures or ahead at three minutes wins.',
   death:
-    'The first bike to finish wins for its team. Choose the fast left bank or the winding low road, cross over, then aim for the moving openings. Hold Go and boost straight over the gap on the left, or take the longer right road. Weave through the combat arena and sprint to the chequered line. A crash sends you back to the last checkpoint.',
+    'The first bike to finish wins for its team. Choose the fast left bank or the winding low road, cross over, then aim for the moving openings. Hold the throttle and boost straight over the gap on the left, or take the longer right road. Weave through the combat arena and sprint to the chequered line. A crash sends you back to the last checkpoint.',
   race: 'Follow the green gates through three laps. Trails turn on after four seconds. Dodge the striped barriers. After a crash you return at your last gate. The first rider through all 24 gates wins for their team.',
   practice:
     'Explore on your own. Boost up a ramp to jump. Your own trail can still break your bike. For a safe trail, choose Learn to ride.',
@@ -548,9 +548,9 @@ const bindings = [
   ['W / S in air', 'Pitch down / up'],
   ['C', 'Toggle camera'],
   ['Q / E', 'Glance left / right'],
-  ['Space', 'Look behind'],
+  ['Space', 'Look behind (fires when you have missiles)'],
   ['Tab', 'Hold for standings'],
-  ['Space, F or click', 'Fire a missile in Blade Run'],
+  ['F or click', 'Fire a missile in Blade Run'],
   ['R', 'Switch spectator'],
   ['Enter', 'Skip to the result once you are out'],
   ['P', 'Performance stats'],
@@ -741,7 +741,9 @@ function runTrial(scene: Scene) {
   show('fps')
 }
 function reportButton() {
-  return matchTimes?.samples.length ? button('saveReport', 'Save frame times') : ''
+  return localStorage.stats === 'yes' && matchTimes?.samples.length
+    ? button('saveReport', 'Save frame times')
+    : ''
 }
 function reportData(t: Trial | undefined) {
   // No machine identifiers or room details. The download stays on this device.
@@ -1417,6 +1419,7 @@ function text(id: string, t: string) {
 function teamScore(g: Game, side: number) {
   return g.threeLives ? g.bikes.reduce((sum, b) => sum + (b.team === side ? b.lives : 0), 0) : g.score[side]
 }
+let wasRiding = false
 let lastCrash = -1
 let lastBoard = -1
 let lastFeed = ''
@@ -1490,10 +1493,13 @@ function instruments(g: Game) {
   if (lastStatus === 'ready' && g.status === 'race') audio.fx(780, 1200, 0.28)
   const alive = g.bikes.reduce((count, b) => count + Number(b.alive), 0)
   if (lastAlive > alive) {
+    // A short buzz on phones, only for the rider's own crash.
+    if (wasRiding && !b.alive && !trial) navigator.vibrate?.(120)
     audio.fx(100, 30, 0.6)
     audio.fx(0, 0, 0.6, true)
   }
   lastAlive = alive
+  wasRiding = b.alive
   lastStatus = g.status
   if (b.boost && !lastBoost) audio.fx(108, 495, 0.7)
   lastBoost = !!b.boost
@@ -1541,7 +1547,8 @@ function instruments(g: Game) {
   show('callout', !g.lesson && !!call)
   show('skip', canSkip(g) && !skipping)
   updateCoach(g)
-  // Say how to ride until the bike moves, then what to aim for.
+  // The goal during the countdown, how to ride if the bike then stands still,
+  // and the goal again once it moves.
   const parked = ready || (b.alive && !b.air && speed < 0.05)
   const touch = document.body.classList.contains('touch')
   show('hint', !g.lesson && (!!trial || parked || g.tick < 600 || armedNow()))
@@ -1553,14 +1560,14 @@ function instruments(g: Game) {
           ' TEST   /   ' +
           Math.ceil(30 - g.tick / 60) +
           (document.body.classList.contains('touch') ? 's   /   PAUSE TO EXIT' : 's   /   ESC TO EXIT')
-      : parked && !armedNow()
+      : parked && !ready && !armedNow()
         ? touch
           ? 'HOLD GO TO RIDE   /   ARROWS TO STEER'
           : 'HOLD W TO RIDE   /   A D TO STEER   /   SHIFT TO BOOST'
         : g.sumo
           ? 'BE INSIDE THE DOME AT ZERO   /   RAM RIVALS OUT'
           : g.objective?.kind === 'gp'
-            ? 'BRAKE BEFORE THE BEND  /  TOP 3 OPENS THE NEXT TRACK'
+            ? 'BRAKE BEFORE THE BEND  /  NO TRAILS  /  TOP 3 OPENS THE NEXT TRACK'
             : g.objective?.kind === 'blade'
               ? isRunner(b, g.objective)
                 ? g.objective.done.includes(player)
@@ -1568,9 +1575,9 @@ function instruments(g: Game) {
                   : 'BRAKE FOR LIGHT WALLS  /  GET ACROSS TO WIN MISSILES'
                 : 'JUMP THE BRIDGE  /  YOUR LIGHT STOPS RUNNERS'
               : g.objective?.kind === 'parkour'
-                ? 'POWER OVER YELLOW RAMPS  /  FIRST BIKE WINS'
+                ? 'FULL SPEED OVER YELLOW RAMPS  /  DON’T FALL  /  FIRST BIKE WINS'
                 : g.objective?.kind === 'death'
-                  ? 'CHOOSE A ROUTE   /   FIRST RIDER WINS'
+                  ? 'DODGE GATES AND PILLARS   /   FIRST BIKE WINS'
                   : g.objective?.kind === 'race'
                     ? '3 LAPS   /   DODGE STRIPED BARRIERS   /   FIRST BIKE WINS'
                     : g.objective
@@ -2361,7 +2368,7 @@ function sumoHud(g: Game) {
     !b.alive
       ? 'ELIMINATED'
       : (me.alive ? '' : teamNames[b.team].toUpperCase() + '  ·  ') +
-          (safe ? 'INSIDE  ·  ' + Math.floor(-gap) + ' M CLEAR' : 'OUTSIDE  ·  ' + Math.ceil(gap) + ' M'),
+          (safe ? 'INSIDE  ·  ' + Math.floor(-gap) + ' M CLEAR' : 'GET INSIDE  ·  ' + Math.ceil(gap) + ' M'),
   )
   if (me.impact > previousImpact && me.alive) {
     audio.fx(138, 31, 0.21)
@@ -2397,7 +2404,11 @@ function objectiveHud(g: Game) {
       dest = flagPosition(g, own)
       attention = true
       label = own.back ? 'RECOVER FLAG · ' + Math.ceil((own.back - g.tick) / 60) + 's' : 'STOP CARRIER'
-      if (carrying) label = 'CARRYING · ' + label
+      // Holding their flag, but it only counts with your own flag at home.
+      if (carrying)
+        label = own.back
+          ? 'GET YOUR FLAG BACK · ' + Math.ceil((own.back - g.tick) / 60) + 's'
+          : 'STOP THEIR CARRIER TO SCORE'
     } else if (carrying) {
       dest = basePosition(me)
       label = 'BRING FLAG HOME'
@@ -2567,7 +2578,7 @@ function objectiveHud(g: Game) {
       (g.status === 'race' && trailStartHint(g.tick, ROAD_TRAIL_START)) || (parkour ? 'PARKOUR' : 'DEATH RACE'),
     )
     text('clock', Math.max(0, Math.ceil(finishX - x)) + ' M')
-    label += '  ·  ' + place + ' / ' + g.bikes.length
+    label += '  ·  P' + place + ' / ' + g.bikes.length
     token = String(section)
     if (section > 0 && section < checkpoints.length - 1) notice = sections[section].toUpperCase()
   } else {
@@ -2585,7 +2596,7 @@ function objectiveHud(g: Game) {
       (g.status === 'race' && trailStartHint(g.tick, CIRCUIT_TRAIL_START)) || 'TEAM GATES  /  ' + FINISH,
     )
     text('clock', 'LAP ' + lap + ' / ' + LAPS)
-    label += '  ·  POS ' + rank + ' / ' + g.bikes.length
+    label += '  ·  P' + rank + ' / ' + g.bikes.length
     token = String(count)
     if (count > 0 && count < FINISH && count % SECTORS === 0) notice = lap === LAPS ? 'FINAL LAP' : 'LAP ' + lap
   }

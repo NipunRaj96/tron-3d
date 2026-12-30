@@ -4,7 +4,7 @@ import { Game, Key, SPAWN } from './sim.ts'
 
 export const rideSteps = [
   { keys: 'Hold ↑ or W to ride', touch: 'Hold Go to ride', tip: 'Your trail is safe here.' },
-  { keys: 'Tap ← or → to turn', touch: 'Tap ← or → to turn', tip: 'Release the throttle to coast to a stop.' },
+  { keys: 'Tap ← or → to turn', touch: 'Tap ← or → to turn', tip: 'Turn either way to continue.' },
   {
     keys: 'Hold ↓ or S to brake',
     touch: 'Hold Brake to slow down',

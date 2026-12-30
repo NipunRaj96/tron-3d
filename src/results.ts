@@ -99,7 +99,7 @@ export function board(g: Game, player: number, names: string[] = []) {
         '</th>'
       : '') +
     (o?.kind === 'gp' ? '<th>TIME</th>' : '<th>KOs</th><th>FALLS</th>') +
-    '<th>KM/H</th></tr></thead><tbody>' +
+    '<th>TOP KM/H</th></tr></thead><tbody>' +
     line +
     '</tbody></table>' +
     '<div class="run"><span>' +

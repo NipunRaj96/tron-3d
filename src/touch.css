@@ -404,7 +404,9 @@ body.touch #callout {
   body.touch #events div:not(:first-child) {
     display: none;
   }
+  /* Above the bike, not on top of it. */
   body.touch #hud #hint {
-    bottom: calc(var(--pedal) * 2 + var(--touch-bottom) + 92px);
+    top: 24%;
+    bottom: auto;
   }
 }

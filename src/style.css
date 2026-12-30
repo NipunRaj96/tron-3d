@@ -372,7 +372,7 @@ body.armed #callout {
     display: none;
   }
 }
-@media (max-height: 560px) {
+@media (max-height: 420px) {
   #hint {
     display: none;
   }

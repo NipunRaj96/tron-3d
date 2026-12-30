@@ -192,7 +192,7 @@ In trail combat, your own trail and all enemy trails are lethal for four seconds
 
 - **3 Lives** is the default. Each rider starts with three lives. A crash costs one life. Return after three seconds with one second of protection. Protected riders pass through bikes and trails and draw no new trail. The counters show team lives. Three bars show your own. The last team with lives wins.
 - **Elimination** gives each rider one life per round. Win three rounds to win the match.
-- **Free Ride** gives you unlimited restarts. Set the difficulty for practice against bots to Rookie, Standard or Expert in Settings.
+- **Free Ride** gives you unlimited restarts. Bots adjust by themselves in each mode. The first two matches are against Rookies. After that, two wins in a row bring harder bots and two losses bring easier ones. In Tron:GP the track decides.
 
 **Watch replay** in a local pause menu or on a results screen plays up to ten seconds of the current round since joining. Use the slider to seek, Space for play or pause, C to change view, R to follow a different rider and the speed button for half speed. Esc returns to the menu. A replay stores motion, trails, flag states and gate progress locally until the next round, rematch, reconnect or exit. The game recreates particle effects during playback.
 

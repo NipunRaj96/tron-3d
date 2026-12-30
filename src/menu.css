@@ -122,8 +122,7 @@ h1 {
   justify-content: flex-start;
   padding: 0 12px;
 }
-#pickMap strong,
-#botLevel {
+#pickMap strong {
   text-transform: uppercase;
   font:
     800 clamp(17px, 1.45vw, 24px)/1 'Barlow Condensed',
@@ -137,16 +136,8 @@ h1 {
   color: #c2c7ca;
   margin-left: auto;
 }
-#botLevel {
-  color: var(--gold);
-  border-left: var(--line);
-  padding: 0 10px;
-}
 .mapRow button:hover {
   background: #ffffff0b;
-}
-#botLevel .icon {
-  width: 17px;
 }
 #pickEvent {
   background: #ffffff08;
@@ -846,10 +837,6 @@ dialog h2 {
     padding: 0 8px;
     gap: 7px;
   }
-  #botLevel {
-    padding: 0 6px;
-    gap: 5px;
-  }
   #pickMap .icon {
     width: 16px;
   }
@@ -889,8 +876,7 @@ dialog h2 {
     font-size: 12px;
   }
   #home #play svg,
-  #mode #select .icon,
-  #botLevel .icon {
+  #mode #select .icon {
     display: none;
   }
   #home #select {
@@ -964,13 +950,6 @@ dialog h2 {
   min-width: 0;
   border-bottom: 0;
   border-left: var(--line);
-}
-#botLevel {
-  color: inherit;
-}
-#botLevel .icon {
-  align-self: start;
-  color: var(--gold);
 }
 #pickMap:disabled span {
   display: none;

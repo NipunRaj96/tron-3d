@@ -25,6 +25,7 @@ src/benchmark.ts
 src/blade.ts
 src/bladeProps.ts
 src/bladeScene.ts
+src/botLevel.ts
 src/bowl.ts
 src/course.ts
 src/cycle.ts
@@ -75,6 +76,7 @@ tests/arena.py
 tests/arenas.test.ts
 tests/benchmark.py
 tests/blade.test.ts
+tests/botLevel.test.ts
 tests/browser4.py
 tests/circuit-start.mjs
 tests/colours.py

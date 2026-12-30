@@ -20,7 +20,7 @@ const key = 'vector-shift.bests.v1'
 type Best = Partial<Record<Mode, number>>
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 
-function modeOf(g: Game): Mode {
+export function modeOf(g: Game): Mode {
   return g.practice ? 'practice' : (g.objective?.kind ?? (g.sumo ? 'sumo' : g.threeLives ? 'lives' : 'rounds'))
 }
 

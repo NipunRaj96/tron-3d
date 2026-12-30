@@ -393,7 +393,9 @@ export function gpOrder(g: Game, o: Grand) {
 export const gpLap = (o: Grand, id: number, laps: number) =>
   Math.max(1, Math.min(laps, Math.floor(o.passed[id] / GP_SECTORS) + 1))
 
-// How hard the bots push. It rises with the chosen difficulty and with each track.
+// Two tracks each for Rookie, Standard and Expert bots.
+export const gpSkill = (id: string) => Math.floor(gpTracks.indexOf(id as GpId) / 2)
+// How hard the bots push. It rises with their skill and with each track.
 export function gpPace(g: Game, id: number) {
   const level = gpTracks.indexOf(g.mapId as GpId)
   const form = ((g.seed % 1009) * 0.61803 + id * 0.37) % 1

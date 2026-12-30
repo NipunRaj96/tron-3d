@@ -240,7 +240,7 @@ export function flagAim(b: Bike, g: Game, o: Flags, target: Vector3) {
     enemy = o.flags[1 - b.team],
     carrying = enemy.rider === b.id
   const lone = !g.bikes.some((other) => other !== b && other.team === b.team && other.alive)
-  const guard = b.id >= 2 && b.id < 4
+  const guard = b.id >> 1 === (g.bikes.length > 4 ? 1 + (g.seed % 3) : 1)
   if (own.back && (guard || carrying || lone)) {
     target.set(own.x, own.y, own.z)
   } else if (own.rider >= 0 && (!carrying || lone)) {
@@ -261,7 +261,11 @@ export function flagAim(b: Bike, g: Game, o: Flags, target: Vector3) {
     else target.copy(teammate.p).addScaledVector(teammate.d, 31)
   } else {
     target.set(enemy.x, enemy.y, enemy.z)
-    if (!enemy.back && Math.abs(b.p.x - enemy.x) > 88) target.z = (b.team ? -1 : 1) * (b.id >= 4 ? -42 : 22)
+    if (!enemy.back && Math.abs(b.p.x - enemy.x) > 88)
+      // Bots choose a side per match and cycle through wider and narrower lines.
+      target.z =
+        ((g.seed >> b.id) & 1 ? -1 : 1) *
+        (b.id >= 4 ? 42 : 14 + (((g.seed >> 3) + b.id * 5 + g.score[0] + g.score[1]) % 4) * 8)
   }
   target.sub(b.p)
 }

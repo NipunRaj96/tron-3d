@@ -49,7 +49,8 @@ import { FirstRide, rideSteps, crashTip, steadyCamera } from './lesson'
 import { mountTouch } from './touch'
 import { bindInviteButtons, readyMessage, roomCode } from './invites'
 import './touch.css'
-import { RiderGoals } from './goals'
+import { RiderGoals, modeOf } from './goals'
+import { botLevel, recordMatch } from './botLevel'
 import './goals.css'
 import { Replay } from './replay'
 import { board, callsign, duration, feed } from './results'
@@ -297,23 +298,11 @@ function pickEvent() {
   $(eventId).focus()
 }
 click('pickEvent', pickEvent)
-const levels = ['Rookie', 'Standard', 'Expert']
-const botLevel = () => Number(localStorage.skill) || 0
-function showLevel() {
-  show('botLevel', mode < 4 && mode !== 1)
-  $('botLevel').innerHTML = '<small>Bots</small><strong>' + levels[botLevel()] + '</strong>' + icon('rotate')
-  $('botLevel').setAttribute('aria-label', 'Change bot difficulty. Currently ' + levels[botLevel()])
-}
-click('botLevel', () => {
-  localStorage.skill = String((botLevel() + 1) % 3)
-  showLevel()
-})
 // Every Tron:GP grid has eight bikes, however many are people.
 const rivals = (i: number) => (eventId === 'gp' && i < 4 ? '7 BOTS' : modes[i])
 function choose(i: number) {
   mode = i
   showMap()
-  showLevel()
   if (applyColours(mode >= 4) && view) view.menu()
   $('pickEvent').dataset.event = eventId
   $('pickEvent').innerHTML = eventLabel(eventId) + icon('down')
@@ -442,7 +431,6 @@ function home() {
   keys = 0
   applyColours(mode >= 4)
   showMap()
-  showLevel()
   view.scale = 1
   view.resize()
   view.menu()
@@ -485,7 +473,7 @@ $('records')?.addEventListener('click', () => {
 const rules: Record<keyof typeof events, string> = {
   blade:
     'Six rounds, one life each. Teams swap roles every round. Runners race across the bridge. Defenders ride below and jump over it from the ramps, leaving a wall of light for four seconds. Four safe points shield a runner, but they slow you down. The first runner across gets guided missiles: drop down, point your bike at a defender for two seconds, then press F. If that runner is knocked out, the next one home takes over. Fall off early and you can ride a ramp back up.',
-  gp: 'Eight bikes, no lethal trails. Finish in the top 3 to open the next track. Brake in a straight line before the bend, then accelerate out of it. The gravel and the barrier only cost you speed. Every rider brings their own unlocked tracks to a room.',
+  gp: 'Eight bikes, no lethal trails. Finish in the top 3 to open the next track. Bots get quicker as you go. Brake in a straight line before the bend, then accelerate out of it. The gravel and the barrier only cost you speed. Every rider brings their own unlocked tracks to a room.',
   parkour:
     'Hold the throttle and aim for the centre of each landing. Use boost to clear long gaps. Line up the next platform before you launch.',
   lives:
@@ -598,7 +586,6 @@ function settings() {
     'Settings',
     `
  <label class="row">Graphics<select id="preset"><option value="auto">Adaptive • 60 FPS</option><option value="low">Performance</option><option value="high">High</option></select></label>
- ${socket ? '' : '<label class="row">Local bots<select id="skill"><option value="0">Rookie</option><option value="1">Standard</option><option value="2">Expert</option></select></label>'}
  <label class="row">Arena light<select id="sky"><option value="dusk">Dusk</option><option value="night">Midnight</option></select></label>
  <label class="row">Default camera<select id="camera"><option value="chase">Third person</option><option value="first">First person</option></select></label>
  <label class="row">Steady camera · less motion<input type="checkbox" id="steadyCamera"></label>
@@ -614,15 +601,6 @@ function settings() {
     cam = $('camera') as HTMLSelectElement,
     stats = $('stats') as HTMLInputElement,
     sound = $('audio') as HTMLInputElement
-  if (!socket) {
-    const level = $('skill') as HTMLSelectElement
-    level.value = game ? String(game.skill) : String(botLevel())
-    level.onchange = () => {
-      localStorage.skill = level.value
-      showLevel()
-      if (game) game.skill = Number(level.value)
-    }
-  }
   const sky = $('sky') as HTMLSelectElement
   sky.value = localStorage.lighting ?? 'dusk'
   sky.onchange = () => setLighting(sky.value === 'night')
@@ -956,8 +934,6 @@ function updateCoach(g: Game) {
 }
 function restartLocal(g: Game) {
   start(g.bikes.length, 0, g.threeLives, g.sumo?.teams, g.objective?.kind, undefined, false, g.mapId)
-  // The Bots button also counts for a rematch.
-  game!.skill = botLevel()
 }
 function menu() {
   if (lesson) return lessonMenu()
@@ -1168,7 +1144,8 @@ function start(
   show('approach', !!teams)
   show('normalScore', !teams && !tutorial)
   $('hud').classList.toggle('sumoMode', !!teams)
-  if (!socket && !trial) game.skill = botLevel()
+  // A Tron:GP track sets its own level. Otherwise it follows recent results.
+  if (!socket && !trial && format !== 'gp') game.skill = botLevel(localStorage, modeOf(game))
   audio.unlock()
   view.first = localStorage.camera === 'first'
   show('home', false)
@@ -1676,6 +1653,8 @@ function frame(now: number) {
     const g = game,
       online = !!socket
     resultsAt = performance.now()
+    if (!online && !g.practice && g.objective?.kind !== 'gp')
+      recordMatch(localStorage, modeOf(g), g.winner < 0 ? 0 : g.winner === g.bikes[player].team ? 1 : -1)
     const gp = g.objective?.kind === 'gp' ? g.objective : undefined
     const place = gp ? gp.done.indexOf(player) + 1 : 0
     const level = gpLevel(),

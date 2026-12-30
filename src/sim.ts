@@ -1,4 +1,4 @@
-import { gpStep } from './gp.ts'
+import { gpSkill, gpStep } from './gp.ts'
 import { bladeStep, bladeState, ROUNDS } from './blade.ts'
 import { parkourMove, parkourBlocked, parkourInput } from './parkour.ts'
 import { deathInput, deathMove, deathBlocked, deathStep } from './death.ts'
@@ -694,6 +694,7 @@ export class Game {
         this.objective.plan = (seed >>> 1) % 4
       }
       if (this.objective.kind === 'blade') this.objective.runners = seed & 1
+      if (this.objective.kind === 'gp') this.skill = gpSkill(this.mapId)
     }
     if (teams) {
       if (!validTeams(count, teams)) throw Error('Invalid team size')

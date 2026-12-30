@@ -1,4 +1,5 @@
 import { matchMap, type MapId } from '../src/maps.ts'
+import { fieldSize, gpLocked } from '../src/gp.ts'
 import { assignName, lineup } from '../src/riders.ts'
 import { Vector3 } from 'three'
 import { Game, Bike } from '../src/sim.ts'
@@ -56,6 +57,7 @@ type Message = {
   match?: number
   keys?: number
   boost?: number
+  gp?: number
 }
 const fail = (message: string) => ({ type: 'error', message })
 const gone = () => fail('Room unavailable or full. Ask the host for a fresh invite.')
@@ -78,6 +80,7 @@ function rules(m: Message): Room | undefined {
       format !== 'ctf' &&
       format !== 'death' &&
       format !== 'blade' &&
+      format !== 'gp' &&
       format !== 'parkour') ||
       teams !== 0 ||
       threeLives)
@@ -195,6 +198,7 @@ function answer(
     type: 'match',
     match,
     ...base,
+    count: fieldSize(count, format),
     ticket: p.token,
     names: m.match !== match || m.type === 'resume' ? r.names : undefined,
     frame: snapshot(g, from),
@@ -232,6 +236,7 @@ export async function play(db: Database, m: Message, now = Date.now()): Promise<
     enter = create || m.type === 'join'
   const initial = create ? rules(m) : undefined
   if (create && !initial) return fail('Choose valid teams with up to eight riders.')
+  if (initial && gpLocked(initial.mapId, m.gp)) return fail(gpLocked(initial.mapId, m.gp))
   if (!create && (typeof m.code !== 'string' || !/^[A-F0-9]{8}$/.test(m.code))) return gone()
   if (!enter && (typeof m.ticket !== 'string' || !/^([a-f0-9]{32})$/.test(m.ticket))) return expired()
   const token = enter ? secret() : m.ticket!
@@ -247,7 +252,7 @@ export async function play(db: Database, m: Message, now = Date.now()): Promise<
   if (m.type === 'resume' || (m.type === 'poll' && m.keys !== undefined)) {
     const path = '$."' + token + '"'
     const input = JSON.stringify({
-      keys: (m.keys ?? 0) & 31,
+      keys: (m.keys ?? 0) & 63,
       boost: m.type === 'resume' ? 0 : m.boost!,
       seen: now,
     })
@@ -326,6 +331,7 @@ export async function play(db: Database, m: Message, now = Date.now()): Promise<
     if (enter) {
       if (r.stepAt || r.queue !== (m.type === 'queue') || r.players.length >= r.count || !r.players.length)
         return gone()
+      if (gpLocked(r.mapId, m.gp)) return fail(gpLocked(r.mapId, m.gp))
       let id = 0
       while (r.players.some((p) => p.id === id)) id++
       p = { id, token, ready: r.queue, name: assignName(m.name, r.players) }
@@ -385,8 +391,9 @@ export async function play(db: Database, m: Message, now = Date.now()): Promise<
       if (changed) p.last = m.action
     }
     if (!g && (r.fill || r.players.length === r.count) && r.players.every((pilot) => pilot.ready)) {
-      g = new Game(r.count, false, r.threeLives, r.teams, undefined, r.format, r.mapId)
-      r.names = lineup(r.count, r.players)
+      const size = fieldSize(r.count, r.format)
+      g = new Game(size, false, r.threeLives, r.teams, undefined, r.format, r.mapId)
+      r.names = lineup(size, r.players)
       r.match++
       r.stepAt = now
       for (const b of g.bikes) b.bot = !r.players.some((seat) => seat.id === b.id)

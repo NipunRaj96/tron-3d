@@ -1,22 +1,26 @@
 import * as T from 'three'
 import {
   BLADE_FINISH,
-  bulkheads,
   DECK,
+  DECK_END,
+  DECK_START,
   EDGE,
   LIMIT_X,
   LIMIT_Z,
-  RAMP_END,
-  railHeight,
-  shields,
-  START_X,
+  RAMP,
+  ramps,
+  SHELTER,
+  shelters,
 } from './blade'
 
-// Static scenery for Bastion. The red causeway storms a blue citadel, so
-// runner surfaces glow red and defender surfaces glow blue on both decks.
+// Static scenery for Bastion. A red bridge runs over a blue lower deck, so
+// runner surfaces glow red and defender surfaces glow blue.
 export type Uniforms = { night: { value: number }; clock: { value: number }; rider: { value: T.Vector3 } }
-const left = START_X - 12,
-  span = BLADE_FINISH - left
+// GLSL wants a decimal point even when a tuned dimension lands on a whole number.
+const num = (n: number) => n.toFixed(2)
+// The bridge slab is this thick. Riders pass underneath it.
+const SLAB = 1,
+  SHIELD = 6
 const common = `
  uniform float night;
  uniform float clock;
@@ -46,63 +50,68 @@ const common = `
  vec3 haze(vec3 col,vec3 p,float limit){
   vec3 delta=p-cameraPosition;
   float depth=length(delta);
-  return mix(col,horizon(delta/depth),smoothstep(80.,760.,depth)*limit);
+  return mix(col,horizon(delta/depth),smoothstep(130.,1150.,depth)*limit);
  }
 `
 
-// Both decks, the ramp and the causeway walls. Each stretch of deck knows the
-// barrier ahead and the nearest shield, so paint and reflections cost no loops.
+// Floor, bridge and ramps share one material. Each stretch carries its nearest
+// ramp and shelter, so paint and reflections cost no loops.
 export function ground(root: T.Group, uniforms: Uniforms, grain: T.Texture) {
   const pos: number[] = [],
     kind: number[] = [],
-    gate: number[] = [],
     guide: number[] = []
-  function quad(corners: number[], type: number, x = 0) {
-    const ahead = bulkheads.filter((w) => w.x === (bulkheads.find((w) => w.x >= x)?.x ?? 0))
-    const post = shields.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a))
-    let block = [9999, 0, 0, 1],
-      aim = [0, 0]
-    if (ahead.length === 2) {
-      block = [ahead[0].x, (ahead[0].hi + ahead[1].lo) / 2, (ahead[1].lo - ahead[0].hi) / 2, -1]
-    } else if (ahead.length) {
-      const { x, lo, hi } = ahead[0]
-      block = [x, (lo + hi) / 2, (hi - lo) / 2, 1]
-      // A centred barrier leaves a lane on either side.
-      aim = lo > -EDGE && hi < EDGE ? [(hi + EDGE) / 2, 1] : [lo > -EDGE ? (lo - EDGE) / 2 : (hi + EDGE) / 2, 0]
-    }
+  const nearest = <V>(list: V[], x: number, at: (v: V) => number) =>
+    list.reduce((a, b) => (Math.abs(at(b) - x) < Math.abs(at(a) - x) ? b : a))
+  function quad(corners: number[], type: number, x: number) {
+    const ramp = nearest(ramps, x, (r) => r.x),
+      post = nearest(shelters, x, (v) => v)
     for (const i of [0, 1, 2, 2, 1, 3]) {
       pos.push(corners[i * 3], corners[i * 3 + 1], corners[i * 3 + 2])
       kind.push(type)
-      gate.push(...block)
-      guide.push(...aim, post)
+      guide.push(ramp.x, ramp.side, post)
     }
   }
-  const cuts = [
-    left,
-    ...bulkheads.map((w) => w.x),
-    ...shields.slice(1).map((x, i) => (x + shields[i]) / 2),
-    BLADE_FINISH,
-    RAMP_END,
-  ]
-    .filter((x, i, all) => all.indexOf(x) === i)
-    .sort((a, b) => a - b)
-  for (let i = 1; i < cuts.length; i++) {
-    const a = cuts[i - 1],
-      b = cuts[i],
-      h = railHeight(a),
-      k = railHeight(b),
-      middle = (a + b) / 2
-    quad([a, h, -EDGE, a, h, EDGE, b, k, -EDGE, b, k, EDGE], 1, middle)
-    for (const z of [-EDGE, EDGE]) quad([a, 0, z, b, 0, z, a, h, z, b, k, z], 2, middle)
+  // Split halfway between neighbours, where the nearest one changes.
+  const middles = (list: number[]) => list.slice(1).map((x, i) => (x + list[i]) / 2)
+  const rampCuts = middles(ramps.map((r) => r.x).sort((a, b) => a - b))
+  function strips(a: number, b: number, cuts: number[], each: (a: number, b: number) => void) {
+    const all = [a, ...cuts.filter((x) => x > a && x < b), b].sort((p, q) => p - q)
+    for (let i = 1; i < all.length; i++) each(all[i - 1], all[i])
   }
-  quad([left, 0, -EDGE, left, 0, EDGE, left, DECK, -EDGE, left, DECK, EDGE], 3)
-  const x = LIMIT_X + 16,
-    z = LIMIT_Z + 16
-  quad([-x, 0, -z, -x, 0, z, x, 0, -z, x, 0, z], 0)
+  const under = DECK - SLAB
+  strips(DECK_START, DECK_END, [...rampCuts, ...middles(shelters)], (a, b) => {
+    const x = (a + b) / 2
+    quad([a, DECK, -EDGE, a, DECK, EDGE, b, DECK, -EDGE, b, DECK, EDGE], 1, x)
+    quad([a, under, -EDGE, a, under, EDGE, b, under, -EDGE, b, under, EDGE], 2, x)
+    for (const z of [-EDGE, EDGE]) quad([a, under, z, b, under, z, a, DECK, z, b, DECK, z], 3, x)
+  })
+  quad(
+    [DECK_END, under, -EDGE, DECK_END, under, EDGE, DECK_END, DECK, -EDGE, DECK_END, DECK, EDGE],
+    3,
+    DECK_END,
+  )
+  const wide = LIMIT_X + 16,
+    deep = LIMIT_Z + 16
+  strips(-wide, wide, rampCuts, (a, b) =>
+    quad([a, 0, -deep, a, 0, deep, b, 0, -deep, b, 0, deep], 0, (a + b) / 2),
+  )
+  // The same curve the riders follow.
+  for (const r of ramps) {
+    const at = (t: number) => [r.side * (RAMP.foot - t * (RAMP.foot - RAMP.lip)), RAMP.height * t * t]
+    const l = r.x - RAMP.half,
+      h = r.x + RAMP.half
+    for (let i = 0; i < 16; i++) {
+      const [z, y] = at(i / 16),
+        [w, v] = at((i + 1) / 16)
+      quad([l, y, z, h, y, z, l, v, w, h, v, w], 4, r.x)
+      for (const x of [l, h]) quad([x, 0, z, x, 0, w, x, y, z, x, v, w], 5, r.x)
+    }
+    const [z, y] = at(1)
+    quad([l, 0, z, h, 0, z, l, y, z, h, y, z], 6, r.x)
+  }
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   geometry.setAttribute('kind', new T.Float32BufferAttribute(kind, 1))
-  geometry.setAttribute('gate', new T.Float32BufferAttribute(gate, 4))
   geometry.setAttribute('guide', new T.Float32BufferAttribute(guide, 3))
   const mesh = new T.Mesh(
     geometry,
@@ -110,148 +119,165 @@ export function ground(root: T.Group, uniforms: Uniforms, grain: T.Texture) {
       side: T.DoubleSide,
       uniforms: { ...uniforms, grain: { value: grain } },
       vertexShader: `
-    attribute float kind; attribute vec4 gate; attribute vec3 guide;
-    varying vec3 p; varying vec4 wall; varying vec3 aim; varying float type;
+    attribute float kind; attribute vec3 guide;
+    varying vec3 p; varying vec3 aim; varying float type;
     void main(){
-     p=position;wall=gate;aim=guide;type=kind;
+     p=position;aim=guide;type=kind;
      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
     }`,
       fragmentShader:
         common +
         `
     uniform sampler2D grain;
-    varying vec3 p; varying vec4 wall; varying vec3 aim; varying float type;
-    const float EDGE=${EDGE}.,DECK=${DECK}.,FINISH=${BLADE_FINISH}.,RAMP=${RAMP_END}.,LEFT=${left}.;
+    varying vec3 p; varying vec3 aim; varying float type;
+    const float EDGE=${num(EDGE)},DECK=${num(DECK)},FINISH=${num(BLADE_FINISH)},LEFT=${num(DECK_START)},END=${num(DECK_END)};
+    const float HALF=${num(RAMP.half)},LIP=${num(RAMP.lip)},FOOT=${num(RAMP.foot)},HIGH=${num(RAMP.height)},SAFE=${num(SHELTER)};
+    // A chevron whose point leads towards rising \`along\`.
+    float chevron(float along,float across,float gap,float thick){
+     return stripe((fract((along+abs(across)*.75)/gap)-.5)*gap,thick);
+    }
     vec3 runway(vec3 r,float wet,float rough){
-     vec3 col=mix(vec3(.088,.056,.076),vec3(.05,.031,.055),night);
-     vec2 plate=vec2(p.x/8.,p.z/7.);
-     vec2 cell=abs(fract(plate)-.5)*vec2(8.,7.);
-     float seam=max(stripe(cell.x-4.,.05),stripe(cell.y-3.5,.045));
-     float bevel=max(stripe(cell.x-3.9,.025),stripe(cell.y-3.41,.025));
+     vec3 col=mix(vec3(.105,.05,.072),vec3(.06,.022,.047),night);
+     vec2 plate=vec2(p.x/8.,p.z/5.);
+     vec2 cell=abs(fract(plate)-.5)*vec2(8.,5.);
+     float seam=max(stripe(cell.x-4.,.05),stripe(cell.y-2.5,.045));
+     float bevel=max(stripe(cell.x-3.9,.025),stripe(cell.y-2.41,.025));
      col*=.72+.5*rough+.3*hash(floor(plate));
-     col=col*(1.-.6*seam)+vec3(.1,.07,.1)*bevel;
-     col+=horizon(r)*vec3(.95,.52,.58)*wet*.42*rough;
-     // Red inlays split the deck into three lanes.
-     col+=hot*(.5*stripe(abs(p.z)-10.5,.07)*step(.35,fract(p.x/12.))+.05*exp(-abs(abs(p.z)-10.5)*1.3));
-     // The floor is polished. Trace one bounce to the shields and barrier ahead.
+     col=col*(1.-.6*seam)+vec3(.12,.07,.1)*bevel;
+     col+=horizon(r)*vec3(.95,.52,.58)*wet*.4*rough;
+     // Lane lines and a dashed spine give the speed something to eat.
+     col+=hot*(.34*stripe(abs(p.z)-EDGE/3.,.07)*step(.4,fract(p.x/12.))+.05*exp(-abs(abs(p.z)-EDGE/3.)*1.3));
+     col+=vec3(1.,.5,.5)*.22*stripe(p.z,.12)*step(.6,fract(p.x/9.));
+     float inside=EDGE-abs(p.z);
+     // Where a defender can cross: amber band, chevrons coming from that ramp.
+     float dx=p.x-aim.x,band=1.-smoothstep(HALF-.15,HALF+.15,abs(dx));
+     float slash=smoothstep(.42,.5,abs(fract((p.x+p.z)/2.6)-.5)*2.);
+     col=mix(col,col+amber*.07,band);
+     col=mix(col,mix(vec3(.05,.025,.02),amber,slash),(1.-smoothstep(.7,.85,abs(abs(dx)-HALF+.8)))*.9);
+     col=mix(col,amber*1.05,chevron(-p.z*aim.y-clock*9.,dx,6.,.4)*(1.-smoothstep(4.6,5.,abs(dx)))*.55);
+     col+=amber*stripe(abs(dx)-HALF,.16);
+     // Calm pool of light under a shelter.
+     float sx=abs(p.x-aim.z),safe=1.-smoothstep(SAFE-.4,SAFE+.4,sx);
+     col=mix(col,vec3(.015,.19,.19)*(.8+.4*rough),safe*.8);
+     col+=mint*safe*(.1*(1.-smoothstep(0.,7.,abs(p.z)))+.3*chevron(p.x-clock*7.,p.z,8.,.25)*(1.-smoothstep(3.,4.,abs(p.z))));
+     col+=ice*(stripe(sx-SAFE,.3)+.25*exp(-abs(sx-SAFE)*.8));
      float side=(sign(r.z)*EDGE-p.z)/(abs(r.z)<.001?.001:r.z);
      vec3 hit=p+r*side;
-     float near=1.-smoothstep(14.,38.,abs(p.x-aim.z));
-     float panel=(1.-smoothstep(12.-side*.12,12.4+side*.12,abs(hit.x-aim.z)))*(1.-smoothstep(9.,16.5,hit.y))*near;
-     col+=ice*panel*(.05+.42*wet)*rough;
-     float inside=EDGE-abs(p.z);
-     float front=wall.x-2.8-p.x;
-     float sd=(abs(p.z-wall.y)-wall.z)*wall.w;
-     float reach=(wall.x-2.-p.x)/max(.001,r.x);
-     vec3 door=p+r*reach;
-     float solid=1.-smoothstep(-.6,.6,(abs(door.z-wall.y)-wall.z)*wall.w);
-     col+=amber*solid*step(0.,r.x)*step(0.,reach)*(1.-smoothstep(3.5,6.,door.y-DECK))*(.04+.45*wet)*rough;
-     // Hatched paint ends exactly where the barrier becomes lethal.
-     float zone=(1.-smoothstep(.65,.8,sd))*step(0.,wall.x-p.x);
-     float slash=smoothstep(.44,.5,abs(fract((p.x+p.z)/4.)-.5)*2.);
-     col=mix(col,mix(vec3(.05,.03,.04),amber,slash),zone*(1.-smoothstep(0.,15.,front))*.8);
-     col+=amber*zone*stripe(front,.22);
-     // Chevrons lead into the open lane.
-     float lateral=abs(aim.y>.5?abs(p.z)-aim.x:p.z-aim.x);
-     float beat=mod(p.x+lateral*.75,14.);
-     float arrow=(stripe(beat-2.,.55)+stripe(beat-4.4,.3))*(1.-smoothstep(5.6,5.9,lateral));
-     float run=.5+.5*cos((p.x-clock*46.)*.0785);
-     float lead=smoothstep(2.,9.,front)*(1.-smoothstep(52.,70.,front))+step(9000.,wall.x)*step(p.x,FINISH-4.);
-     col=mix(col,vec3(1.,.72,.68),arrow*lead*(.42+.4*run));
-     // Twin rails of red light with a moving pulse.
-     float pulse=.72+.28*sin(p.x*.12-clock*6.);
-     col+=hot*(.62*exp(-inside*.34)+.16*exp(-inside*.09))*(.5+.6*rough);
-     col=mix(col,hot*1.1+vec3(.0,.22,.2),stripe(inside-1.5,.2));
-     col=mix(col,hot,stripe(inside-2.3,.07)*pulse);
-     float tick=step(.5,fract((p.x+inside*.8)/3.));
-     col=mix(col,hot*.8,stripe(inside-3.3,.42)*tick*.55);
+     float panel=(1.-smoothstep(SAFE-side*.1,SAFE+.4+side*.1,abs(hit.x-aim.z)))*(1.-smoothstep(4.,9.,hit.y-DECK));
+     col+=ice*panel*step(0.,side)*(.04+.45*wet)*rough;
      if(p.x>FINISH-26.){
       float glow=exp(-abs(p.x-FINISH)*.11);
       glow*=p.x>FINISH?.35:1.;
       col+=mint*glow*(.26+.08*sin(clock*17.+p.z))*rough;
       float check=mod(floor((p.x-FINISH)/1.5)+floor(p.z/1.5),2.);
-      col=mix(col,mix(vec3(.03,.1,.09),vec3(.8,1.,.93),check),step(abs(p.x-FINISH+1.5),3.)*.88);
+      col=mix(col,mix(vec3(.03,.1,.09),vec3(.8,1.,.93),check),step(abs(p.x-FINISH+1.5),1.5)*.88);
      }
-     if(p.x>FINISH+2.){
-      float slope=mod(p.x+abs(p.z)*.4,7.);
-      col=mix(col,mix(hot,mint,.12),(stripe(slope-2.,.42)+.6*stripe(slope-3.3,.14))*(1.-smoothstep(13.6,14.,abs(p.z)))*.85);
+     if(p.x>FINISH+1.){
+      col=mix(col,mix(hot,mint,.35),chevron(p.x-clock*10.,p.z,3.2,.34)*.8);
+      col+=hot*(stripe(END-p.x-.4,.4)+.6*exp(-(END-p.x)*.7));
      }
+     // The drop: one hard red line on each open edge, visible from far back.
+     float pulse=.75+.25*sin(p.x*.12-clock*6.);
+     col+=hot*(.55*exp(-inside*.9)+.12*exp(-inside*.22))*pulse;
+     col=mix(col,vec3(1.,.16,.2)*1.15,stripe(inside-.3,.3));
+     col=mix(col,vec3(1.,.82,.8),stripe(inside-.16,.07)*pulse);
+     col=mix(col,hot*.8,stripe(inside-1.25,.3)*step(.5,fract((p.x+inside)/3.))*.55);
      return col;
     }
     vec3 lowerDeck(vec3 r,float wet,float rough){
      vec3 col=mix(vec3(.03,.066,.155),vec3(.014,.034,.092),night);
      vec2 fine=abs(fract(p.xz/6.+.5)-.5)*6.;
      vec2 big=abs(fract(p.xz/30.+.5)-.5)*30.;
-     vec2 q=max(abs(p.xz-vec2((LEFT+RAMP)*.5,0.))-vec2((RAMP-LEFT)*.5,EDGE),0.);
+     vec2 q=max(abs(p.xz-vec2((LEFT+END)*.5,0.))-vec2((END-LEFT)*.5,EDGE),0.);
      float out_=length(q);
-     float limit=min(${LIMIT_X}.-abs(p.x),${LIMIT_Z}.-abs(p.z));
+     float limit=min(${num(LIMIT_X)}-abs(p.x),${num(LIMIT_Z)}-abs(p.z));
      col*=.62+.55*rough+.24*hash(floor(p.xz/6.+.5));
-     col+=horizon(r)*vec3(.42,.6,1.1)*wet*.36*rough;
-     col+=azure*.3*max(stripe(fine.x,.035),stripe(fine.y,.035));
+     col+=horizon(r)*vec3(.42,.6,1.1)*wet*.34*rough;
+     col+=azure*.27*max(stripe(fine.x,.035),stripe(fine.y,.035));
      float wave=.7+.3*sin(out_*.09-clock*2.4);
      float major=max(stripe(big.x,.09),stripe(big.y,.09));
-     col+=azure*major*.8*wave+azure*.075*(exp(-big.x*1.1)+exp(-big.y*1.1));
+     col+=azure*major*.75*wave+azure*.07*(exp(-big.x*1.1)+exp(-big.y*1.1));
      col+=ice*.8*(1.-smoothstep(.5,.62,max(big.x,big.y)))*wave;
-     // Patrol lanes circle the causeway at the distances defenders ride.
-     float lane=min(abs(out_-14.),abs(out_-60.));
-     float flow=step(.46,fract((abs(p.x)+abs(p.z))*.07-clock*.5));
+     // The wide lane defenders swing through before lining up a ramp.
+     float lane=abs(abs(p.z)-(FOOT+32.));
+     float flow=step(.46,fract(p.x*.07-clock*.5));
      col=mix(col,vec3(.5,.86,1.),stripe(lane-3.4,.1)*.8);
      col=mix(col,ice,stripe(lane,.16)*flow*.75);
-     col+=azure*.07*(1.-smoothstep(3.3,3.5,lane));
-     // The causeway lights spill down the wall and mirror in the floor.
-     col+=hot*(.34*exp(-out_*.16)+.1*exp(-out_*.035))*(.5+.6*rough);
-     float back=(sign(p.z)*EDGE-p.z)/(abs(r.z)<.001?.001:r.z);
-     vec3 hit=p+r*back;
-     float soft=2.+back*.2;
-     float onWall=step(0.,back)*smoothstep(LEFT-soft,LEFT+soft,hit.x)*(1.-smoothstep(FINISH-soft,FINISH+soft,hit.x))*exp(-out_*.022);
-     col+=hot*onWall*(.7*exp(-abs(hit.y-7.4)*.9)+.16*(1.-smoothstep(4.,11.,hit.y)))*(.2+wet)*rough;
+     // Run-up to the nearest ramp, and the glow round its footprint.
+     float dx=p.x-aim.x,out2=p.z*aim.y;
+     float lead=step(0.,out2)*smoothstep(FOOT,FOOT+2.,out2)*(1.-smoothstep(FOOT+18.,FOOT+44.,out2));
+     col+=amber*lead*(chevron(-out2-clock*14.,dx,8.,.6)*.85*(1.-smoothstep(5.,5.4,abs(dx)))+stripe(abs(dx)-HALF,.18)*.8+.06*(1.-step(HALF,abs(dx))));
+     vec2 foot=max(vec2(abs(dx)-HALF,abs(out2-(LIP+FOOT)*.5)-(FOOT-LIP)*.5),0.);
+     col+=amber*.4*exp(-length(foot)*.7)+azure*.12*exp(-length(foot)*.16);
+     // Shade under the bridge, with a light line below each open edge.
+     float span=step(LEFT,p.x)*step(p.x,END);
+     float z=abs(p.z)-EDGE;
+     col*=1.-.5*span*(1.-smoothstep(-3.,1.5,z));
+     col+=span*(hot*(.45*stripe(z,.18)+.18*exp(-abs(z)*.45))+azure*.5*stripe(z+2.2,.12));
      col+=azure*(.55*exp(-abs(limit)*.3)+.12*exp(-abs(limit)*.06));
      col=mix(col,ice,stripe(limit-2.6,.16)+.7*stripe(limit-3.5,.07));
      col*=1.-.55*step(limit,-1.);
      return col;
     }
-    vec3 armour(float rough){
-     bool ends=type>2.5;
-     float along=ends?p.z:p.x;
-     float top=ends?DECK:DECK*sat((RAMP-p.x)/(RAMP-FINISH));
-     float full=step(DECK-.01,top);
-     vec3 col=mix(vec3(.17,.07,.1),vec3(.095,.032,.062),night)*(.55+.7*rough);
-     float bay=abs(fract(along*.1+.5)-.5)*10.;
-     float number=floor(along*.1);
-     float middle=5.-bay;
-     float row=abs(fract(p.y*.5+.25)-.5)*2.;
-     col*=1.-.5*max(stripe(row,.04),stripe(middle-4.2,.05));
-     // Alternate cooling vents with firing slits lit from within.
-     float inBay=smoothstep(1.4,1.5,bay)*full;
-     float kind=mod(number,3.);
-     float height=smoothstep(1.3,1.4,p.y)*(1.-smoothstep(5.4,5.5,p.y));
-     float louvre=smoothstep(.3,.5,fract(p.y*2.2));
-     float ember=.5+.5*sin(number*2.4+clock*1.7);
-     if(kind<.5)col=mix(col,mix(vec3(.02,.01,.02)+hot*(.16+.2*ember),col*1.7,louvre),inBay*height);
-     else{
-      float slot=abs(fract(along*(kind<1.5?.4:.8))-.5)/(kind<1.5?.4:.8);
-      float slit=stripe(slot,kind<1.5?.2:.1)*inBay*smoothstep(1.7,1.8,p.y)*(1.-smoothstep(4.9,5.,p.y));
-      col+=hot*.22*exp(-slot*1.7)*inBay*height;
-      col=mix(col,vec3(1.,.36,.3),slit*(.75+.25*ember));
+    // Dark steel seen from below, lit by blue strips.
+    vec3 belly(float rough){
+     vec3 col=vec3(.032,.045,.09)*(.6+.6*rough);
+     float rib=abs(fract(p.x/10.+.5)-.5)*10.;
+     col+=vec3(.03,.05,.1)*stripe(rib,.5);
+     col+=azure*(1.3*stripe(abs(p.z)-EDGE*.55,.22)+.25*exp(-abs(abs(p.z)-EDGE*.55)*.8));
+     col+=ice*.55*stripe(p.z,.14)*step(.35,fract(p.x/6.-clock));
+     col+=azure*.3*stripe(rib-.8,.07)*step(abs(p.z),EDGE*.55);
+     col+=hot*.7*exp(-(EDGE-abs(p.z))*1.4);
+     col+=amber*.5*stripe(abs(p.x-aim.x)-HALF,.2);
+     return col;
+    }
+    vec3 fascia(){
+     float down=DECK-p.y;
+     vec3 col=vec3(.07,.035,.07);
+     col+=hot*(1.5*stripe(down-.16,.14)+.4*exp(-down*3.));
+     col+=azure*1.1*stripe(down-.86,.07);
+     col+=amber*.9*(1.-step(HALF,abs(p.x-aim.x)))*stripe(down-.5,.14);
+     return col;
+    }
+    // The riding face of a ramp: chevrons climbing towards the bridge.
+    vec3 slope(vec3 r,float wet,float rough){
+     float dx=p.x-aim.x,climb=FOOT-abs(p.z),t=sat(climb/(FOOT-LIP)),inside=HALF-abs(dx);
+     vec3 col=mix(vec3(.05,.09,.2),vec3(.03,.052,.14),night)*(.7+.5*rough);
+     col+=horizon(r)*vec3(.4,.55,1.)*wet*.25;
+     col*=1.-.4*stripe((fract(climb/4.)-.5)*4.,.06);
+     col+=amber*chevron(climb-clock*11.,dx,6.5,.75)*(1.-smoothstep(5.2,5.6,abs(dx)))*(.55+.5*t);
+     col+=amber*(1.2*stripe(inside-.45,.35)+.3*exp(-inside*.7));
+     col+=azure*1.2*stripe(inside-1.7,.14);
+     col=mix(col,vec3(1.,.86,.55),stripe((1.-t)*(FOOT-LIP)-.5,.5));
+     col+=amber*stripe(climb-.4,.4);
+     return col;
+    }
+    vec3 cheek(float rough){
+     bool back=type>5.5;
+     float dx=p.x-aim.x;
+     float t=sat((FOOT-abs(p.z))/(FOOT-LIP)),top=HIGH*t*t,down=top-p.y;
+     vec3 col=vec3(.045,.055,.115)*(.7+.5*rough);
+     float along=back?dx:abs(p.z);
+     col+=azure*.22*stripe((fract(along/4.)-.5)*4.,.07);
+     col+=amber*(1.3*stripe(down-.22,.2)+.35*exp(-down*1.1));
+     col+=azure*(stripe(p.y-.25,.14)+.3*exp(-p.y*1.2));
+     if(back){
+      col+=amber*1.2*stripe(HALF-abs(dx)-.35,.25);
+      col+=ice*.75*chevron(p.y-clock*4.,dx*.7,3.4,.28)*(1.-smoothstep(3.6,4.,abs(dx)))*step(p.y,HIGH-1.);
      }
-     // Shielded stretches wear the shield colour, so defenders know what is covered.
-     float cover=(1.-smoothstep(11.8,12.,abs(p.x-aim.z)))*(ends?0.:1.);
-     col+=ice*cover*(.1+.7*stripe(top-p.y-2.,.13)+.4*stripe(p.y-1.,.1));
-     col+=hot*(.85*exp(-(top-p.y)*.9)+(1.-cover)*stripe(top-p.y-.45,.14)*step(top,DECK-.01));
-     col+=azure*.42*exp(-p.y*.85);
-     col=mix(col,azure,stripe(p.y-.22,.1)*.9);
      return col;
     }
     void main(){
      vec3 v=normalize(cameraPosition-p);
-     vec2 uv=type>1.5?vec2(p.x+p.z,p.y):p.xz;
-     vec3 fleck=texture2D(grain,uv*vec2(.006,.045)).rgb;
-     float rough=.74+.3*fleck.r+.12*(texture2D(grain,uv*vec2(.07,.26)).g-.5);
+     vec3 fleck=texture2D(grain,p.xz*vec2(.006,.045)).rgb;
+     float rough=.74+.3*fleck.r+.12*(texture2D(grain,p.xz*vec2(.07,.26)).g-.5);
      vec3 r=reflect(-v,normalize(vec3((fleck.g-.5)*.03,1.,(fleck.b-.5)*.03)));
-     float facing=sat(v.y);
-     float wet=pow(1.-facing,3.);
+     float wet=pow(1.-sat(v.y),3.);
      vec3 col;
-     if(type>1.5)col=armour(rough);
+     if(type>4.5)col=cheek(rough);
+     else if(type>3.5)col=slope(r,wet,rough);
+     else if(type>2.5)col=fascia();
+     else if(type>1.5)col=belly(rough);
      else{
       col=type>.5?runway(r,wet,rough):lowerDeck(r,wet,rough);
       float shine=sat(dot(r,sun));
@@ -279,7 +305,7 @@ export function grainTexture() {
 
 const signs: [string, string][] = [
   ['BLADE GATE', '#5affb8'],
-  ...shields.map((_, i): [string, string] => ['SECTOR ' + (i + 1), '#ff4a52']),
+  ['SAFE', '#48e4ff'],
   ['BASTION', '#ff4a52'],
 ]
 function signTexture() {
@@ -324,7 +350,7 @@ const red = 0xff2238,
 
 // Every solid part and far tower is an instance of one box, drawn at once.
 export function fortress(root: T.Group, uniforms: Uniforms) {
-  const max = 3200
+  const max = 4200
   const coat = new T.InstancedBufferAttribute(new Float32Array(max * 4), 4),
     taper = new T.InstancedBufferAttribute(new Float32Array(max), 1)
   const geometry = new T.BoxGeometry()
@@ -435,9 +461,10 @@ export function fortress(root: T.Group, uniforms: Uniforms) {
     top = 1,
     roll = 0,
     yaw = 0,
+    pitch = 0,
   ) {
     pose.position.set(x, y, z)
-    pose.rotation.set(roll, yaw, 0)
+    pose.rotation.set(roll, yaw, pitch)
     pose.scale.set(w, h, d)
     pose.updateMatrix()
     blocks.setMatrixAt(count, pose.matrix)
@@ -458,90 +485,121 @@ export function fortress(root: T.Group, uniforms: Uniforms) {
     box(x, h + 21, z, 0.7, 15, 0.7, light, LIGHT, 0.2)
   }
 
+  const under = DECK - SLAB,
+    long = DECK_END - DECK_START,
+    middle = (DECK_START + DECK_END) / 2
+  // Bridge girders and the lip of light along each open edge.
   for (const s of [-1, 1]) {
-    const z = s * EDGE
-    // Causeway trim. Below 6 m it stays inside the wall that stops defenders.
-    box(left + span / 2, 7.6, z + s * 0.9, span, 0.75, 1.8, ash)
-    box(left + span / 2, 7.02, z + s * 1.6, span, 0.2, 0.3, red, LIGHT)
-    box(left + span / 2, 8.2, z + s * 0.3, span, 0.42, 0.6, plum)
-    box(left + span / 2, 8.5, z + s * 0.3, span, 0.2, 0.44, rose, LIGHT)
-    for (let x = left; x < BLADE_FINISH - 4; x += 10) {
-      box(x, 3.15, z + s * 0.3, 1.9, 6.3, 0.9, plum, 0, 0.82)
-      box(x, 6.75, z + s * 0.8, 1.3, 1.1, 1.5, ash)
-      box(x, 3.2, z + s * 0.72, 0.24, 3.8, 0.16, red, LIGHT)
-    }
-    for (const x of shields) {
-      for (const q of [-1, 1]) {
-        const post = x + q * 11.55
-        box(post, 13.4, z + s * 0.5, 0.9, 10.8, 2, steel)
-        box(post - q * 0.5, 12, z, 0.14, 7.3, 0.5, cyan, LIGHT)
-        box(post, 12.2, z - s * 0.56, 0.3, 6.6, 0.16, cyan, LIGHT)
-        box(post, 12.2, z + s * 1.56, 0.3, 6.6, 0.16, cyan, LIGHT)
-        box(post, 3.6, z + s * 0.35, 2.3, 7.2, 1, steel, 0, 0.9)
-        box(post, 3.8, z + s * 0.82, 0.5, 4.6, 0.16, cyan, LIGHT)
-        // Braces and gantries stay overhead of both decks.
-        box(post, 10.9, z + s * 2.5, 0.7, 9.6, 0.8, steel, 0, 1, -s * 0.38)
-        box(post, 19.2, z - s * 2.6, 1, 7.6, 1.1, steel, 0, 1, -s * 0.98)
-        box(post - 0.52, 18.8, z - s * 2.4, 0.14, 7.2, 0.3, red, LIGHT, 1, -s * 0.98)
-      }
-      box(x, 16.35, z + s * 0.4, 24, 0.95, 1.7, steel)
-      box(x, 15.8, z, 22.2, 0.2, 0.5, cyan, LIGHT)
-      box(x, 8.35, z + s * 0.2, 23.8, 0.7, 1.5, steel)
-      box(x, 8.76, z, 22.2, 0.16, 0.5, cyan, LIGHT)
-      box(x, 17.1, z + s * 0.4, 8, 0.6, 1.2, cyan, LIGHT, 0.8)
-    }
+    box(middle, under - 0.35, s * (EDGE - 1.2), long, 0.7, 0.7, navy)
+    box(middle, under - 0.75, s * (EDGE - 1.2), long, 0.12, 0.24, blue, LIGHT)
+    box(middle, DECK - 0.16, s * (EDGE + 0.12), long, 0.18, 0.24, red, LIGHT)
   }
-  shields.forEach((x, i) => {
-    for (const q of [-1, 1]) {
-      box(x + q * 11.55, 21.4, 0, 1.1, 1.2, 46, steel)
-      box(x + q * 11.55 - 0.3, 20.7, 0, 0.5, 0.22, 45, red, LIGHT)
-      for (const s of [-1, 1]) box(x + q * 11.55, 20.72, s * 15, 1.3, 0.24, 5, 0xffe3dc, LIGHT)
-    }
-    for (const s of [-1, 1]) box(x, 21.4, s * 20, 23, 0.7, 0.9, ash)
-    box(x - 12.3, 21.6, 0, 0.5, 2.9, 19, ash)
-    box(x - 12.6, 21.6, 0, 0.3, 2.3, 18.4, red, SIGN + 1 + i)
-  })
+  box(DECK_END + 0.12, DECK - 0.16, 0, 0.24, 0.18, 2 * EDGE, lime, LIGHT)
 
-  // Blast doors keep the lethal footprint: 4 m deep, 4.8 m high, lo to hi.
-  for (const w of bulkheads) {
-    const middle = (w.lo + w.hi) / 2,
-      width = w.hi - w.lo
-    box(w.x, 10.3, middle, 3.2, 4.6, width - 0.4, plum)
-    box(w.x, 8.5, middle, 4, 1, width, ash)
-    box(w.x, 12.35, middle, 4, 0.7, width, ash)
-    box(w.x, 12.75, middle, 4.1, 0.2, width, gold, LIGHT)
-    box(w.x, 9.06, middle, 3.7, 0.16, width - 1, red, LIGHT)
-    const panels = Math.round(width / 5.5)
-    const step = (width - 1.2) / panels
-    for (let i = 0; i < panels; i++) {
-      const z = w.lo + 0.6 + step * (i + 0.5)
-      box(w.x, 10.65, z, 3.75, 2.5, step - 0.5, gold, HAZARD)
-      box(w.x, 13.05, z, 0.8, 0.5, 1.1, 0xff5a1c, BEACON)
+  // A shelter carries the bridge: slim pylons below, a mast and stays above,
+  // and a frame for its shields.
+  for (const x of shelters) {
+    for (const q of [-1, 1]) {
+      const at = x + q * SHELTER * 0.7
+      box(at, under - 0.8, 0, 1.4, 0.9, 2 * EDGE - 1, steel)
+      for (const s of [-1, 1]) {
+        box(at, under / 2, s * (EDGE - 2.4), 0.8, under, 0.8, steel, 0, 0.7)
+        box(at - 0.42, under / 2, s * (EDGE - 2.4), 0.08, under - 1.4, 0.2, cyan, LIGHT)
+      }
     }
-    for (const end of [w.lo + 0.3, w.hi - 0.3]) {
-      box(w.x, 10.5, end, 4.2, 5, 0.7, ash)
-      box(w.x - 2.12, 10.5, end, 0.12, 4.6, 0.34, gold, LIGHT)
-      box(w.x + 2.12, 10.5, end, 0.12, 4.6, 0.34, gold, LIGHT)
-      box(w.x, 10.65, end, 3.1, 3, 0.96, gold, HAZARD)
+    for (const s of [-1, 1]) {
+      const z = s * (EDGE + 0.8)
+      box(x, (DECK + 26) / 2, z, 1.2, DECK + 26, 0.9, steel, 0, 0.45)
+      box(x, DECK + 16, z + s * 0.45, 0.2, 14, 0.12, cyan, LIGHT)
+      box(x, DECK + 27, z, 0.5, 1.6, 0.5, 0xcdf8ff, LIGHT, 0.3)
+      for (const q of [-1, 1]) {
+        for (const [reach, high] of [
+          [44, 24],
+          [31, 19],
+        ]) {
+          const run = reach - 0.6
+          const angle = -q * Math.atan2(high, run)
+          box(
+            x + q * (0.6 + run / 2),
+            DECK + high / 2,
+            z,
+            Math.hypot(run, high),
+            0.09,
+            0.09,
+            ash,
+            0,
+            1,
+            0,
+            0,
+            angle,
+          )
+          box(x + q * reach, DECK - 0.5, s * (EDGE + 0.5), 1.4, 1, 1, steel)
+        }
+      }
+      // Rails that hold the shields top and bottom.
+      box(x, DECK + 0.12, s * (EDGE + 0.15), 2 * SHELTER, 0.24, 0.3, cyan, LIGHT)
+      box(x, DECK + SHIELD + 0.2, s * (EDGE + 0.15), 2 * SHELTER, 0.4, 0.5, steel)
+      box(x, DECK + SHIELD - 0.05, s * EDGE, 2 * SHELTER, 0.12, 0.2, cyan, LIGHT)
+    }
+    // Thin arches, chamfered at the shoulders.
+    for (const q of [-1, -1 / 3, 1 / 3, 1]) {
+      const at = x + q * SHELTER,
+        foot = DECK + SHIELD,
+        rise = 3,
+        inset = EDGE * 0.4,
+        angle = Math.atan2(rise, inset),
+        slant = Math.hypot(rise, inset)
+      box(at, foot + rise, 0, 0.5, 0.45, 2 * (EDGE - inset), steel)
+      box(at, foot + rise - 0.28, 0, 0.18, 0.1, 2 * (EDGE - inset), cyan, LIGHT)
+      for (const s of [-1, 1]) {
+        const z = s * (EDGE - inset / 2)
+        box(at, DECK + SHIELD / 2, s * (EDGE + 0.3), 0.55, SHIELD, 0.55, steel)
+        box(at, DECK + SHIELD / 2, s * (EDGE - 0.02), 0.2, SHIELD - 0.4, 0.14, cyan, LIGHT)
+        box(at, foot + rise / 2, z, 0.5, 0.45, slant, steel, 0, 1, s * angle)
+        box(at, foot + rise / 2 - 0.28, z, 0.18, 0.1, slant, cyan, LIGHT, 1, s * angle)
+      }
+    }
+    for (const q of [-1, 1]) {
+      box(x + q * SHELTER, DECK + SHIELD + 1.9, 0, 0.3, 1.5, 12, cyan, SIGN + 1)
+      box(x + q * SHELTER, DECK + SHIELD + 2.75, 0, 0.36, 0.12, 12.2, cyan, LIGHT)
     }
   }
+
+  // Ramp beacons, tall enough to pick out from far down the lower deck.
+  for (const r of ramps)
+    for (const q of [-1, 1]) {
+      const x = r.x + q * (RAMP.half + 0.6)
+      for (const [out, high] of [
+        [RAMP.foot, 12],
+        [RAMP.lip, RAMP.height + 5],
+      ]) {
+        const z = r.side * out
+        box(x, high / 2, z, 0.55, high, 0.55, steel, 0, 0.6)
+        box(x, high * 0.66, z + r.side * 0.3, 0.3, high * 0.6, 0.12, gold, LIGHT)
+        box(x + q * 0.3, high * 0.66, z, 0.12, high * 0.6, 0.3, gold, LIGHT)
+        box(x, high + 0.6, z, 0.9, 1.2, 0.9, gold, LIGHT, 0.5)
+      }
+      // Lip bumper.
+      box(r.x + q * RAMP.half, RAMP.height + 0.15, r.side * (RAMP.lip + 1), 0.4, 0.5, 2, gold, HAZARD)
+    }
 
   // The finish: two generator pylons, coil rings and a loaded crossbeam.
   for (const s of [-1, 1]) {
-    const z = s * EDGE
-    box(BLADE_FINISH, 3.3, z + s * 0.35, 6, 6.6, 1, steel, 0, 0.9)
-    box(BLADE_FINISH, 3.4, z + s * 0.84, 0.6, 5, 0.16, lime, LIGHT)
-    box(BLADE_FINISH, 16.5, z + s * 2.2, 5, 20, 4, navy, 0, 0.74)
-    for (let i = 0; i < 6; i++) box(BLADE_FINISH, 9.6 + i * 2.5, z + s * 2, 5.4 - i * 0.2, 0.42, 4, lime, LIGHT)
-    box(BLADE_FINISH - 2.3, 16, z + s * 0.6, 0.4, 15.6, 0.5, lime, LIGHT)
-    box(BLADE_FINISH, 27.4, z + s * 2.2, 5.6, 2, 4.6, steel)
-    box(BLADE_FINISH, 32, z + s * 2.2, 1, 8, 1, lime, LIGHT, 0.2)
-    box(BLADE_FINISH, 21.8, z - s * 3, 2.6, 8.4, 1.4, steel, 0, 1, -s * 0.85)
+    const z = s * (EDGE + 2.6)
+    box(BLADE_FINISH, (DECK + 1) / 2, z, 1.6, DECK + 1, 1.6, steel, 0, 0.8)
+    box(BLADE_FINISH - 0.82, DECK / 2, z, 0.08, DECK - 1, 0.3, lime, LIGHT)
+    box(BLADE_FINISH, DECK - 0.5, s * (EDGE + 1.3), 2, 0.9, 2.6, steel)
+    box(BLADE_FINISH, DECK + 9, z, 3.4, 18, 3, navy, 0, 0.74)
+    for (let i = 0; i < 6; i++)
+      box(BLADE_FINISH, DECK + 1.6 + i * 2.5, z, 3.8 - i * 0.2, 0.42, 3.2, lime, LIGHT)
+    box(BLADE_FINISH - 1.6, DECK + 8, s * (EDGE + 0.9), 0.3, 15.6, 0.4, lime, LIGHT)
+    box(BLADE_FINISH, DECK + 19, z, 4, 2, 3.6, steel)
+    box(BLADE_FINISH, DECK + 24, z, 0.8, 8, 0.8, lime, LIGHT, 0.2)
   }
-  box(BLADE_FINISH, 24.4, 0, 3.4, 2, 54, navy)
-  box(BLADE_FINISH - 0.4, 23.2, 0, 2, 0.34, 50, lime, LIGHT)
-  box(BLADE_FINISH - 1.6, 25.6, 0, 1, 4, 27, steel)
-  box(BLADE_FINISH - 2.2, 25.6, 0, 0.4, 3.25, 26, lime, SIGN)
+  box(BLADE_FINISH, DECK + 16.4, 0, 2.8, 2, 2 * EDGE + 10, navy)
+  box(BLADE_FINISH - 0.4, DECK + 15.2, 0, 1.6, 0.34, 2 * EDGE + 4, lime, LIGHT)
+  box(BLADE_FINISH - 1, DECK + 19, 0, 0.8, 3.2, 21, steel)
+  box(BLADE_FINISH - 1.5, DECK + 19, 0, 0.3, 2.6, 20.8, lime, SIGN)
 
   // Outer limit: the low wall that stops defenders, then pylons behind it.
   for (const s of [-1, 1]) {
@@ -550,8 +608,7 @@ export function fortress(root: T.Group, uniforms: Uniforms) {
     box(0, 0.7, s * (LIMIT_Z + 0.46), 2 * LIMIT_X, 0.2, 0.14, blue, LIGHT)
     box(s * (LIMIT_X + 1.4), 1, 0, 1.8, 2, 2 * LIMIT_Z + 4, navy)
     box(s * (LIMIT_X + 1.2), 2.05, 0, 1.2, 0.22, 2 * LIMIT_Z + 4, cyan, LIGHT)
-    for (let i = -10; i <= 10; i++) {
-      const x = i * 30
+    for (let x = -LIMIT_X + 20; x < LIMIT_X; x += 32) {
       box(x, 4.6, s * (LIMIT_Z + 3.6), 2.2, 9.2, 2.2, steel, 0, 0.55)
       box(x, 4.8, s * (LIMIT_Z + 2.7), 0.34, 7, 0.4, cyan, LIGHT)
       box(x, 9.8, s * (LIMIT_Z + 3.6), 1, 1.4, 1, 0xcdf8ff, LIGHT, 0.4)
@@ -561,8 +618,9 @@ export function fortress(root: T.Group, uniforms: Uniforms) {
     box(0, 3.5, wall, 2 * LIMIT_X + 40, 17, 4, blue, SLITS)
     box(0, 12.6, wall - s * 0.6, 2 * LIMIT_X + 40, 1.2, 5.4, steel)
     for (let x = -LIMIT_X - 14; x <= LIMIT_X + 14; x += 9) box(x, 14.3, wall, 4.6, 2.2, 4, navy)
-    for (let x = -210; x <= 210; x += 105) {
-      tower(x, wall + s * 5, 15, 31 + ((x + 210) % 2 ? 6 : 0), blue, navy)
+    for (let i = -3; i <= 3; i++) {
+      const x = i * 125
+      tower(x, wall + s * 5, 15, 31 + (i % 2 ? 6 : 0), blue, navy)
       box(x, 19, wall - s * 3.3, 6, 17, 0.3, blue, BANNER)
     }
     for (const end of [-1, 1])
@@ -576,35 +634,37 @@ export function fortress(root: T.Group, uniforms: Uniforms) {
   box(LIMIT_X + 18, 10.6, 0, 7, 1.2, 130, steel)
   for (let z = -60; z <= 60; z += 9) box(LIMIT_X + 18, 12, z, 4, 2.2, 4.6, navy)
 
-  // The runners' keep. Its bridge clears the lower deck by more than 6 m.
+  // The runners' keep closes the back of the bridge. Riders pass under its floor.
   const back = -LIMIT_X - 10
-  const bridge = left - back
-  box(left - bridge / 2, 7.4, 0, bridge, 1.6, 44, plum)
+  const bridge = DECK_START - back
+  box(DECK_START - bridge / 2, under, 0, bridge, 2 * SLAB, 44, plum)
   for (const s of [-1, 1]) {
-    box(left - bridge / 2, 8.7, s * 21.6, bridge, 1.4, 1, ash)
-    box(left - bridge / 2, 7.4, s * 22.1, bridge, 0.3, 0.3, red, LIGHT)
+    box(DECK_START - bridge / 2, 8.7, s * 21.6, bridge, 1.4, 1, ash)
+    box(DECK_START - bridge / 2, 7.4, s * 22.1, bridge, 0.3, 0.3, red, LIGHT)
     tower(back - 16, s * 40, 24, 50, red, plum)
     box(back - 3.4, 30, s * 40, 0.3, 24, 9, red, BANNER)
     box(back - 12, 5, s * 90, 9, 26, 78, red, SLITS)
     box(back - 11, 18.4, s * 90, 11, 1.4, 78, ash)
     for (let j = 0; j < 9; j++) box(back - 8, 20.3, s * (56 + j * 9), 4, 2.4, 4.6, plum)
-    box(left - 0.6, 14, s * 24, 2.6, 12, 8, plum, 0, 0.9)
-    box(left + 0.8, 14, s * 20.4, 0.24, 11, 0.5, red, LIGHT)
+    box(DECK_START - 1.4, 14, s * 24, 2.6, 12, 8, plum, 0, 0.9)
+    box(DECK_START, 14, s * 20.4, 0.24, 11, 0.5, red, LIGHT)
   }
   box(back - 22, 34, 0, 34, 84, 40, red, SLITS, 0.72)
   box(back - 22, 82, 0, 20, 26, 22, red, SLITS, 0.5)
   box(back - 22, 108, 0, 1.2, 30, 1.2, rose, LIGHT, 0.2)
   box(back - 22, 74.6, 0, 27, 1.2, 32, red, LIGHT)
   box(back - 22, 70, 0, 28, 8, 33, plum)
-  box(back - 5.4, 62, 0, 0.5, 4.2, 33.6, red, SIGN + 6)
+  box(back - 5.4, 62, 0, 0.5, 4.2, 33.6, red, SIGN + 2)
   for (const s of [-1, 1]) {
     box(back - 7.6, 34, s * 15.5, 1, 52, 1, red, LIGHT)
     box(back - 6.5, 32, s * 7, 0.4, 44, 8, red, BANNER)
   }
-  box(left - 0.6, 21, 0, 3, 3.4, 58, ash)
-  box(left + 1, 21, 0, 0.3, 2.9, 23.2, red, SIGN + 6)
-  box(left - 0.8, 13.6, 0, 1.4, 11.2, 41, red, SLITS)
-  for (let z = -18; z <= 18; z += 4) box(left + 0.1, 13.6, z, 0.5, 11, 0.7, ash)
+  box(DECK_START - 1.4, 21, 0, 3, 3.4, 58, ash)
+  box(DECK_START, 21, 0, 0.3, 2.9, 23.2, red, SIGN + 2)
+  box(DECK_START - 1.6, 13.6, 0, 1.4, 11.2, 41, red, SLITS)
+  box(DECK_START - 0.6, DECK + 1, 0, 1, 2, 2 * EDGE, gold, HAZARD)
+  box(DECK_START - 0.1, DECK + 2.4, 0, 0.2, 0.25, 2 * EDGE, red, LIGHT)
+  for (let z = -18; z <= 18; z += 4) box(DECK_START - 0.7, 13.6, z, 0.5, 11, 0.7, ash)
 
   // City beyond the walls, lowest where the sun sits at the end of the run.
   let seed = 97
@@ -619,11 +679,11 @@ export function fortress(root: T.Group, uniforms: Uniforms) {
   }
   for (const s of [-1, 1])
     for (let row = 0; row < 3; row++) {
-      for (let x = -410; x < 640; x += 25 + row * 9 + random() * 16)
-        block(x, s * (184 + row * 48 + random() * 22), 22 + row * 20 + random() ** 2 * 84)
+      for (let x = -LIMIT_X - 20; x < LIMIT_X + 240; x += 25 + row * 9 + random() * 16)
+        block(x, s * (LIMIT_Z + 64 + row * 48 + random() * 22), 22 + row * 20 + random() ** 2 * 84)
       for (let z = 24; z < 180; z += 26 + random() * 12) {
-        block(400 + row * 55 + random() * 24, s * z, 6 + z * 0.24 * (1 + random()) + row * 7)
-        block(-405 - row * 45 - random() * 24, s * z, 20 + row * 16 + random() ** 2 * 60)
+        block(LIMIT_X + 50 + row * 55 + random() * 24, s * z, 6 + z * 0.24 * (1 + random()) + row * 7)
+        block(-LIMIT_X - 55 - row * 45 - random() * 24, s * z, 20 + row * 16 + random() ** 2 * 60)
       }
     }
   blocks.count = count
@@ -649,8 +709,9 @@ export function energy(root: T.Group, uniforms: Uniforms) {
       uv.push((u * w) / 2, (v * h) / 2)
     }
   }
-  for (const x of shields) for (const z of [-EDGE, EDGE]) panel((u, v) => [x + u, 12.3 + v, z], 22.4, 7.4)
-  panel((u, v) => [BLADE_FINISH, 15.6 + v, u], 2 * EDGE, 15.2)
+  for (const x of shelters)
+    for (const z of [-EDGE, EDGE]) panel((u, v) => [x + u, DECK + SHIELD / 2 + v, z], 2 * SHELTER, SHIELD)
+  panel((u, v) => [BLADE_FINISH, DECK + 7.6 + v, u], 2 * EDGE, 15.2)
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
@@ -689,8 +750,8 @@ export function energy(root: T.Group, uniforms: Uniforms) {
     void main(){
      float dist=length(p-cameraPosition);
      vec3 col; float alpha;
-     if(p.x>${BLADE_FINISH - 1}.&&p.x<${BLADE_FINISH + 1}.){
-      vec2 rim=vec2(${EDGE}.,7.6)-abs(m);
+     if(abs(p.x-${num(BLADE_FINISH)})<1.){
+      vec2 rim=vec2(${num(EDGE)},7.6)-abs(m);
       float frame=min(rim.x,7.6-m.y);
       col=mint*(.5*exp(-frame*.42)+.05);
       // Bolts snap between the pylons and leave the riding height clear.
@@ -711,23 +772,23 @@ export function energy(root: T.Group, uniforms: Uniforms) {
       alpha=.04;
      }else{
       vec3 h=hexagon(m*.72);
-      vec2 rim=vec2(11.2,3.7)-abs(m);
+      vec2 rim=vec2(${num(SHELTER)},${num(SHIELD / 2)})-abs(m);
       float frame=min(rim.x,rim.y);
       float cell=hash(h.yz);
       float sweep=exp(-abs(fract((m.x+m.y*.6)*.03-clock*.32+p.z)-.5)*16.);
       float beat=.5+.5*sin(clock*2.2+cell*6.3);
       float line=stripe(h.x,.03);
-      vec3 body=mix(vec3(.03,.2,.3),vec3(.015,.12,.22),night)*(.75+.5*cell);
-      col=body+ice*(line*(.5+.7*sweep)+.2*exp(-h.x*9.)+.24*sweep*cell+.16*beat*step(.72,cell));
+      vec3 body=mix(vec3(.03,.22,.28),vec3(.015,.13,.2),night)*(.75+.5*cell);
+      col=body+mix(ice,vec3(1.),.6*sweep)*(line*(.6+.8*sweep)+.2*exp(-h.x*9.)+.24*sweep*cell+.16*beat*step(.72,cell));
       col+=ice*(.75*exp(-frame*1.3)+.16*exp(-frame*.35));
-      alpha=.82;
+      alpha=.58;
       // See the bike through its cover when the camera swings outside.
       vec3 d=rider-cameraPosition;
       float t=dot(p-cameraPosition,d)/max(.01,dot(d,d));
       float open=t<.96&&dist<13.?1.-smoothstep(1.5,3.6,length(p-cameraPosition-t*d)):0.;
       col*=1.-.88*open;alpha*=1.-.92*open;
      }
-     float fog=smoothstep(80.,760.,dist)*.8;
+     float fog=smoothstep(130.,1150.,dist)*.8;
      gl_FragColor=vec4(mix(col,horizon(normalize(p-cameraPosition))*alpha,fog),alpha);
     }`,
     }),
@@ -739,8 +800,7 @@ export function energy(root: T.Group, uniforms: Uniforms) {
 export const BEAM = 0,
   FLARE = 1,
   LOCK = 2,
-  EMBER = 3,
-  SIGHT = 4
+  EMBER = 3
 // Additive light cards. `fx` holds the kind, power and two shape controls.
 export function lightCards(uniforms: Uniforms, max: number) {
   const geometry = new T.PlaneGeometry(2, 1, 1, 6)
@@ -763,12 +823,12 @@ export function lightCards(uniforms: Uniforms, max: number) {
      vec3 at=instanceMatrix[3].xyz,p;
      float wide=length(instanceMatrix[0].xyz);
      len=length(instanceMatrix[2].xyz);
-     if(fx.x<.5||fx.x>3.5){
+     if(fx.x<.5){
       // A ribbon along the z axis turns its flat side to the camera.
       p=at+instanceMatrix[2].xyz*q.y;
       vec3 view=cameraPosition-p;
       vec3 side=normalize(cross(instanceMatrix[2].xyz,view)+1e-5);
-      p+=side*position.x*max(wide,length(view)*(fx.x>3.5?.006:.0035));
+      p+=side*position.x*max(wide,length(view)*.0035);
      }else if(fx.x>1.5&&fx.x<2.5){
       q.y=q.y*2.-1.;
       p=(instanceMatrix*vec4(q,0.,1.)).xyz;
@@ -791,8 +851,6 @@ export function lightCards(uniforms: Uniforms, max: number) {
       vec4 front=projectionMatrix*viewMatrix*vec4(p+view*min(pull,.6),1.);
       if(front.w>.1)gl_Position.z=front.z/front.w*gl_Position.w;
      }
-     // The deck hides most of a shot from below. Show its line through the floor.
-     if(fx.x>3.5)gl_Position.z=-.999*gl_Position.w;
     }`,
       fragmentShader:
         common +
@@ -800,7 +858,7 @@ export function lightCards(uniforms: Uniforms, max: number) {
     varying vec4 f; varying vec2 q; varying vec3 tint; varying float len;
     void main(){
      vec3 col;
-     if(f.x<.5||f.x>3.5){
+     if(f.x<.5){
       float d=abs(q.x);
       float core=1.-smoothstep(.1,.3,d);
       float glow=exp(-d*3.4)*(1.-d);
@@ -870,18 +928,21 @@ export function lightCards(uniforms: Uniforms, max: number) {
 
 // Fixed halos, the searchlights over the walls and embers off the causeway.
 export function halos(root: T.Group, uniforms: Uniforms) {
-  const cards = lightCards(uniforms, 420)
+  const cards = lightCards(uniforms, 460)
   const at = new T.Vector3(),
     end = new T.Vector3()
-  for (const w of bulkheads)
-    for (const z of [w.lo + 0.3, w.hi - 0.3]) cards.add(FLARE, at.set(w.x, 13.1, z), 2.6, 0xff8a1e, 0.75, 0.5)
+  for (const r of ramps)
+    for (const q of [-1, 1]) {
+      const x = r.x + q * (RAMP.half + 0.6)
+      cards.add(FLARE, at.set(x, 13, r.side * RAMP.foot), 3.4, gold, 0.7, 0.5)
+      cards.add(FLARE, at.set(x, RAMP.height + 6, r.side * RAMP.lip), 2.4, gold, 0.55)
+    }
   for (const s of [-1, 1]) {
-    for (let i = -10; i <= 10; i++)
-      cards.add(FLARE, at.set(i * 30, 9.9, s * (LIMIT_Z + 3.6)), 4.2, 0x2a9dff, 0.6)
-    for (const x of shields)
-      for (const q of [-1, 1]) cards.add(FLARE, at.set(x + q * 11.55, 17.2, s * EDGE), 3, cyan, 0.4)
-    cards.add(FLARE, at.set(BLADE_FINISH, 28.6, s * (EDGE + 2.2)), 11, lime, 0.8, 0.8)
-    cards.add(FLARE, at.set(BLADE_FINISH - 2.6, 14, s * (EDGE + 1)), 13, lime, 0.4)
+    for (let x = -LIMIT_X + 20; x < LIMIT_X; x += 32)
+      cards.add(FLARE, at.set(x, 9.9, s * (LIMIT_Z + 3.6)), 4.2, 0x2a9dff, 0.6)
+    for (const x of shelters) cards.add(FLARE, at.set(x, DECK + 27.4, s * (EDGE + 0.8)), 4.5, cyan, 0.7, 0.6)
+    cards.add(FLARE, at.set(BLADE_FINISH, DECK + 20.6, s * (EDGE + 2.6)), 10, lime, 0.8, 0.8)
+    cards.add(FLARE, at.set(BLADE_FINISH - 2.6, DECK + 6, s * (EDGE + 1.6)), 9, lime, 0.3)
     for (const e of [-1, 1]) {
       at.set(e * (LIMIT_X + 25), 60, s * (LIMIT_Z + 22))
       end.set(at.x - e * 90, 330, at.z + s * 50)
@@ -891,7 +952,11 @@ export function halos(root: T.Group, uniforms: Uniforms) {
   let seed = 41
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   for (let i = 0; i < 240; i++) {
-    at.set(left + random() * span, 1, (random() < 0.5 ? -1 : 1) * (EDGE + 2 + random() * 16))
+    at.set(
+      DECK_START + random() * (DECK_END - DECK_START),
+      1,
+      (random() < 0.5 ? -1 : 1) * (EDGE + 2 + random() * 16),
+    )
     cards.add(
       EMBER,
       at,

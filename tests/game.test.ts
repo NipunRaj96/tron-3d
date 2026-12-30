@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 as V } from 'three'
-import { Trial, summary, trialKeys } from '../src/performance.ts'
+import { Trial, summary, TEST_SEED, trialKeys } from '../src/performance.ts'
 import {
   DROP,
   LIP,
@@ -239,7 +239,7 @@ test('braking on a wall stops the rider without launching or creeping', () => {
   assert.deepEqual(b.p, stopped)
 })
 test('the benchmark includes wall launches and live eight-rider play', () => {
-  const g = new Game(8, true, true)
+  const g = new Game(8, true, true, 0, TEST_SEED)
   g.status = 'race'
   let air = false,
     loss = false

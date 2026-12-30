@@ -123,7 +123,7 @@ h1 {
   padding: 0 12px;
 }
 #pickMap strong,
-#bladeRole {
+#botLevel {
   text-transform: uppercase;
   font:
     800 clamp(17px, 1.45vw, 24px)/1 'Barlow Condensed',
@@ -137,7 +137,7 @@ h1 {
   color: #c2c7ca;
   margin-left: auto;
 }
-#bladeRole {
+#botLevel {
   color: var(--gold);
   border-left: var(--line);
   padding: 0 10px;
@@ -145,7 +145,7 @@ h1 {
 .mapRow button:hover {
   background: #ffffff0b;
 }
-#bladeRole .icon {
+#botLevel .icon {
   width: 17px;
 }
 #pickEvent {
@@ -846,7 +846,7 @@ dialog h2 {
     padding: 0 8px;
     gap: 7px;
   }
-  #bladeRole {
+  #botLevel {
     padding: 0 6px;
     gap: 5px;
   }
@@ -890,7 +890,7 @@ dialog h2 {
   }
   #home #play svg,
   #mode #select .icon,
-  #bladeRole .icon {
+  #botLevel .icon {
     display: none;
   }
   #home #select {
@@ -965,10 +965,10 @@ dialog h2 {
   border-bottom: 0;
   border-left: var(--line);
 }
-#bladeRole {
+#botLevel {
   color: inherit;
 }
-#bladeRole .icon {
+#botLevel .icon {
   align-self: start;
   color: var(--gold);
 }

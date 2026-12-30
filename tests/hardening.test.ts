@@ -62,7 +62,7 @@ test('Invalid commands and partial control updates are rejected before any datab
     { type: 'side', team: 8, action: 'edit' },
     { type: 'poll', keys: 1 },
     { type: 'poll', boost: 1 },
-    { type: 'poll', keys: 32, boost: 0 },
+    { type: 'poll', keys: 64, boost: 0 },
     { type: 'poll', keys: 0, boost: -1 },
     { type: 'resume', keys: 0.5 },
   ]) {

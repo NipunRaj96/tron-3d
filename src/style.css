@@ -319,6 +319,22 @@ p {
   text-align: center;
   padding: 14px 23px;
 }
+#skip {
+  position: absolute;
+  top: calc(35% + 54px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 6px;
+  background: #ffbc39;
+  color: #110d07;
+  font: 800 17px 'Barlow Condensed';
+  text-transform: uppercase;
+}
+#skip[hidden] {
+  display: none;
+}
 #callout {
   font: 900 clamp(17px, 2.2vw, 36px) Orbitron;
   white-space: nowrap;

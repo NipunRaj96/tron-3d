@@ -1,17 +1,19 @@
 import { bladeState, copyBlade, bladeStart, type Hunt } from './blade.ts'
+import { gpState, copyGp, gpStart, type Grand } from './gp.ts'
 import { parkourStart } from './parkour.ts'
 import type { MapId } from './maps.ts'
 import { deathStart, type DeathRace } from './death.ts'
 import { Vector3 } from 'three'
 import { type Bike, type Game, basin, ASPECT } from './sim.ts'
 
-export type Format = 'ctf' | 'race' | 'death' | 'blade' | 'parkour'
+export type Format = 'ctf' | 'race' | 'death' | 'blade' | 'parkour' | 'gp'
 export const names = {
   ctf: 'Capture the Flag',
   race: 'Circuit Rush',
   death: 'Death Race',
   blade: 'Blade Run',
   parkour: 'Parkour',
+  gp: 'Tron:GP',
 }
 export const TARGET = 3,
   CLOCK = 180 * 60,
@@ -33,14 +35,15 @@ export function circuitStartHint(tick: number) {
 export type Flag = { x: number; y: number; z: number; rider: number; back: number }
 export type Flags = { kind: 'ctf'; flags: Flag[]; captures: number[] }
 export type Circuit = { kind: 'race'; passed: number[] }
-export type Objective = Flags | Circuit | DeathRace | Hunt
+export type Objective = Flags | Circuit | DeathRace | Hunt | Grand
 export function home(team: number): Flag {
   return { x: team ? BASE : -BASE, y: 0, z: 0, rider: -1, back: 0 }
 }
 export function objectives(kind: Format, count: number): Objective {
   if (![2, 4, 8].includes(count)) throw Error('Select 1v1, 2v2 or 4v4')
   if (kind === 'ctf') return { kind, flags: [home(0), home(1)], captures: new Array(count).fill(0) }
-  if (kind === 'blade') return bladeState(count)
+  if (kind === 'blade') return bladeState()
+  if (kind === 'gp') return gpState(count)
   if (kind === 'death' || kind === 'parkour')
     return { kind, passed: new Array(count).fill(0), flip: false, plan: 0 }
   if (kind === 'race') return { kind, passed: new Array(count).fill(0) }
@@ -49,13 +52,15 @@ export function objectives(kind: Format, count: number): Objective {
 export function copyObjective(o?: Objective): Objective | undefined {
   if (!o) return
   if (o.kind === 'blade') return copyBlade(o)
+  if (o.kind === 'gp') return copyGp(o)
   return o.kind !== 'ctf'
     ? { ...o, passed: o.passed.slice() }
     : { kind: o.kind, captures: o.captures.slice(), flags: o.flags.map((f) => ({ ...f })) }
 }
 // Two mirrored base runs. All racers start abreast on the same radial line.
 export function grid(b: Bike, count: number, o: Objective, id: MapId = 'helix') {
-  if (o.kind === 'blade') return bladeStart(b, count)
+  if (o.kind === 'blade') return bladeStart(b, count, o)
+  if (o.kind === 'gp') return gpStart(b, count, id)
   if (o.kind === 'parkour') return parkourStart(b, count, o, id)
   if (o.kind === 'death') return deathStart(b, count, o)
   const lane = Math.floor(b.id / 2) - (count / 2 - 1) / 2

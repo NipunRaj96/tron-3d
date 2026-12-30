@@ -1,4 +1,19 @@
-import { BLADE_FINISH, BLADE_TIME, nextOpening, closestRival } from './blade'
+import {
+  BLADE_FINISH,
+  bestRamp,
+  closestRival,
+  DECK,
+  EDGE,
+  isRunner,
+  LOCK_TIME,
+  onDeck,
+  RAMP,
+  ramps,
+  ROUNDS,
+  SHELTER,
+  shelters,
+} from './blade'
+import { gpLap, gpLocked, gpOrder, gpTrack, gpTracks, HALF as ROAD, isGp, locate } from './gp'
 import { routeRadar } from './routeRadar'
 import { parkourSections, parkourAim } from './parkour'
 import { maps, mapList, type MapId } from './maps'
@@ -40,10 +55,10 @@ import { Replay } from './replay'
 import { board, callsign, duration, feed } from './results'
 import { benchmarkReport, profile } from './benchmark'
 import { skyLight } from './cycle'
-import { Trial, RoundTrips, Resolution, SUMO_TEST_SEED, trialKeys } from './performance'
+import { Trial, RoundTrips, Resolution, SUMO_TEST_SEED, TEST_SEED, trialKeys } from './performance'
 let trial: Trial | undefined, matchTimes: Trial | undefined
 import { View } from './view'
-import { Game, Key, PARK_LIMIT, rideSpeed, FLOOR, RIM, PIT, LIP, ASPECT } from './sim'
+import { Game, Key, LIFE, PARK_LIMIT, rideSpeed, FLOOR, RIM, PIT, LIP, ASPECT } from './sim'
 import { choices, savedColour, lineupFor, swatches, teamRGB, teamNames, setPalette } from './palette'
 import { icon } from './icons'
 import * as audio from './audio'
@@ -149,7 +164,7 @@ const paintButtons = choices.map((name) => {
   button.setAttribute('aria-label', name)
   button.style.setProperty('--swatch', swatches[name])
   button.onclick = () => {
-    if (mode >= 4 || eventId === 'blade' || paint === name) return
+    if (mode >= 4 || paint === name) return
     paint = name
     localStorage.bikeColour = paint
     if (applyColours(false)) view.menu()
@@ -167,10 +182,22 @@ function applyColours(online: boolean) {
   for (const [i, id] of ['blue', 'orange'].entries()) $(id).title = teamNames[i]
   return changed
 }
-const formats = ['lives', 'blade', 'parkour', 'death', 'classic', 'sumo', 'ctf', 'race', 'practice'] as const
+const formats = [
+  'lives',
+  'gp',
+  'blade',
+  'parkour',
+  'death',
+  'classic',
+  'sumo',
+  'ctf',
+  'race',
+  'practice',
+] as const
 const events = {
   lives: ['3 Lives', 'lives', 'Make rivals hit your trail. 3 lives each.'],
-  blade: ['Blade Run', 'shield', 'Dodge lasers to win blades, or defend.'],
+  gp: ['Tron:GP', 'finish', 'Real racing. Top 3 opens the next track.'],
+  blade: ['Blade Run', 'shield', 'Run the bridge or cut it off. Swap every round.'],
   parkour: ['Parkour', 'finish', 'Jump between platforms. First to the end.'],
   classic: ['Elimination', 'shield', 'One life a round. Win 3 rounds.'],
   sumo: ['Sumo', 'dome', 'Push rivals out of the dome. Trails are safe.'],
@@ -182,7 +209,6 @@ const events = {
 let eventId: (typeof formats)[number] = 'lives'
 let sumo = false,
   threeLives = true,
-  bladeRunner = true,
   objective: Format | undefined
 let selectedMap: MapId = 'helix'
 function format(key: typeof eventId) {
@@ -196,13 +222,16 @@ function format(key: typeof eventId) {
 function allowedMaps() {
   return mapList(objective, sumo ? 2 : 0)
 }
+// The furthest Tron:GP track this browser has opened.
+const gpLevel = () =>
+  Math.min(gpTracks.length - 1, Math.max(0, Math.floor(Number(localStorage.getItem('gpLevel')) || 0)))
 function mapPreference() {
-  return sumo ? 'sumoMap' : eventId === 'parkour' ? 'parkourMap' : 'bowlMap'
+  return eventId === 'gp' ? 'gpMap' : sumo ? 'sumoMap' : eventId === 'parkour' ? 'parkourMap' : 'bowlMap'
 }
 function showMap() {
   const available = allowedMaps()
   const saved = localStorage.getItem(mapPreference())
-  selectedMap = available.find((key) => key === saved) ?? available[0]
+  selectedMap = available.find((key) => key === saved && !gpLocked(key, gpLevel())) ?? available[0]
   $('mapTitle').textContent = maps[selectedMap][0].toUpperCase()
   ;($('pickMap') as HTMLButtonElement).disabled = available.length < 2
   $('pickMap').setAttribute(
@@ -212,8 +241,12 @@ function showMap() {
 }
 function pickMap() {
   const available = allowedMaps()
-  open(events[eventId][0] + ' · Map', mapMenu(selectedMap, available) + button('changeEvent', 'Change mode'))
+  open(
+    events[eventId][0] + ' · Map',
+    mapMenu(selectedMap, available, gpLevel()) + button('changeEvent', 'Change mode'),
+  )
   for (const key of available) {
+    if (gpLocked(key, gpLevel())) continue
     click('map-' + key, () => {
       if (available.length > 1) localStorage.setItem(mapPreference(), key)
       showMap()
@@ -231,7 +264,7 @@ function eventLabel(key: keyof typeof events) {
 }
 const groups: Record<string, readonly (typeof formats)[number][]> = {
   Battle: ['lives', 'classic', 'sumo', 'ctf', 'blade'],
-  Race: ['death', 'race', 'parkour'],
+  Race: ['gp', 'death', 'race', 'parkour'],
   'No rivals': ['practice'],
 }
 function pickEvent() {
@@ -264,26 +297,29 @@ function pickEvent() {
   $(eventId).focus()
 }
 click('pickEvent', pickEvent)
-function showRole() {
-  show('bladeRole', eventId === 'blade' && mode < 4)
-  const role = bladeRunner ? 'Runner' : 'Defender'
-  $('bladeRole').innerHTML = '<small>You play</small><strong>' + role + '</strong>' + icon('rotate')
-  $('bladeRole').setAttribute('aria-label', 'Switch role. Currently ' + role)
+const levels = ['Rookie', 'Standard', 'Expert']
+const botLevel = () => Number(localStorage.skill) || 0
+function showLevel() {
+  show('botLevel', mode < 4 && mode !== 1)
+  $('botLevel').innerHTML = '<small>Bots</small><strong>' + levels[botLevel()] + '</strong>' + icon('rotate')
+  $('botLevel').setAttribute('aria-label', 'Change bot difficulty. Currently ' + levels[botLevel()])
 }
-click('bladeRole', () => {
-  bladeRunner = !bladeRunner
-  showRole()
+click('botLevel', () => {
+  localStorage.skill = String((botLevel() + 1) % 3)
+  showLevel()
 })
+// Every Tron:GP grid has eight bikes, however many are people.
+const rivals = (i: number) => (eventId === 'gp' && i < 4 ? '7 BOTS' : modes[i])
 function choose(i: number) {
   mode = i
   showMap()
-  showRole()
-  if (applyColours(mode >= 4 || eventId === 'blade') && view) view.menu()
+  showLevel()
+  if (applyColours(mode >= 4) && view) view.menu()
   $('pickEvent').dataset.event = eventId
   $('pickEvent').innerHTML = eventLabel(eventId) + icon('down')
   $('pickEvent').setAttribute('aria-label', 'Choose mode. Selected ' + events[eventId][0])
   $('play').querySelector('span')!.textContent = mode === 5 ? 'Open room' : mode === 4 ? 'Find players' : 'Play'
-  $('select').innerHTML = '<small>Rivals</small><strong>' + modes[mode] + '</strong>' + icon('down')
+  $('select').innerHTML = '<small>Rivals</small><strong>' + rivals(mode) + '</strong>' + icon('down')
   show('mode', mode !== 1)
 }
 format(formats.find((f) => f === localStorage.format) ?? 'lives')
@@ -317,7 +353,7 @@ init().catch((err) => {
   console.error(err)
   $('loading').innerText = 'Unable to start. Enable hardware acceleration and WebGL 2, then refresh.'
 })
-import { Prediction, type Lobby } from './network'
+import { Prediction, teamCount, type Lobby } from './network'
 const panel = $('dialog') as HTMLDialogElement
 const radar = ($('radar') as HTMLCanvasElement).getContext('2d')!
 let game: Game | undefined,
@@ -404,13 +440,22 @@ function home() {
   show('fps', false)
   close()
   keys = 0
-  applyColours(mode >= 4 || eventId === 'blade')
+  applyColours(mode >= 4)
+  showMap()
+  showLevel()
   view.scale = 1
   view.resize()
   view.menu()
   if (location.search) history.replaceState(null, '', location.pathname)
 }
-let resultsAt = 0
+let resultsAt = 0,
+  skipping = false
+// A local rider with no way back in need not watch bots finish the round.
+function canSkip(g: Game | undefined) {
+  if (!g || socket || trial || g.status !== 'race' || g.practice) return false
+  const b = g.bikes[player]
+  return !b.alive && !b.respawn
+}
 function dismiss() {
   // Riders are still mashing keys as the result appears.
   if (game?.status === 'over' && performance.now() - resultsAt < 700) return
@@ -439,7 +484,8 @@ $('records')?.addEventListener('click', () => {
 })
 const rules: Record<keyof typeof events, string> = {
   blade:
-    'One life each. Blue defenders aim lasers at the runners. Red runners dodge obstacles and cross the finish to unlock unlimited guided blades, then jump down to hunt the defenders. Line up a target to fire automatically.',
+    'Six rounds, one life each. Teams swap roles every round. Runners race across the bridge. Defenders ride below and jump over it from the ramps, leaving a wall of light for four seconds. Four safe points shield a runner, but they slow you down. The first runner across gets guided missiles: drop down, point your bike at a defender for two seconds, then press F. If that runner is knocked out, the next one home takes over. Fall off early and you can ride a ramp back up.',
+  gp: 'Eight bikes, no lethal trails. Finish in the top 3 to open the next track. Brake in a straight line before the bend, then accelerate out of it. The gravel and the barrier only cost you speed. Every rider brings their own unlocked tracks to a room.',
   parkour:
     'Hold the throttle and aim for the centre of each landing. Use boost to clear long gaps. Line up the next platform before you launch.',
   lives:
@@ -470,7 +516,7 @@ click('rules', () => {
             '</summary><p>' +
             rules[key] +
             '</p>' +
-            (key === 'sumo' || key === 'practice' || key === 'blade' || key === 'parkour'
+            (key === 'sumo' || key === 'practice' || key === 'blade' || key === 'parkour' || key === 'gp'
               ? ''
               : '<p>Avoid solid trails, including your own. They fade after four seconds. Dashed teammate trails are safe.</p>') +
             (key === 'race' || key === 'death' || key === 'ctf'
@@ -498,8 +544,10 @@ const bindings = [
   ['Q / E', 'Glance left / right'],
   ['Space', 'Look behind'],
   ['Tab', 'Hold for standings'],
+  ['F', 'Fire a missile in Blade Run'],
   ['R', 'Switch spectator'],
-  ['F', 'Performance stats'],
+  ['Enter', 'Skip to the result once you are out'],
+  ['P', 'Performance stats'],
   ['Esc', 'Pause / match menu'],
 ]
 function controls() {
@@ -557,7 +605,7 @@ function settings() {
  <label class="row">Sumo collision warnings<input type="checkbox" id="warnings"></label>
  <label class="row">Show performance stats<input type="checkbox" id="stats"></label>
  <label class="row">Sound effects<input type="checkbox" id="audio"></label>
- <p>Adaptive mode adjusts resolution to keep frame times near 16.7 ms. Press F during a ride to see the current reading.</p>
+ <p>Adaptive mode adjusts resolution to keep frame times near 16.7 ms. Press P during a ride to see the current reading.</p>
  ${game ? '' : '<div class="testButtons">' + tests.map(([id, title]) => button(id, '<span><small>30s test</small>' + title + '</span>')).join('') + '</div>' + button('benchAll', 'Run all four tests · 2 min')}`,
   )
   if (!game) click('benchAll', runAll)
@@ -568,9 +616,10 @@ function settings() {
     sound = $('audio') as HTMLInputElement
   if (!socket) {
     const level = $('skill') as HTMLSelectElement
-    level.value = game ? String(game.skill) : localStorage.skill || '0'
+    level.value = game ? String(game.skill) : String(botLevel())
     level.onchange = () => {
       localStorage.skill = level.value
+      showLevel()
       if (game) game.skill = Number(level.value)
     }
   }
@@ -613,14 +662,15 @@ function settings() {
 click('settings', settings)
 const opponents = modes.map((_, index) => index).filter((index) => index !== 1)
 click('select', () => {
-  open('Who are your rivals?', opponents.map((i) => button('mode' + i, icon(symbols[i]) + modes[i])).join(''))
-  opponents.forEach((i) =>
+  const options = opponents.filter((i) => eventId !== 'gp' || !i || i > 3)
+  open('Who are your rivals?', options.map((i) => button('mode' + i, icon(symbols[i]) + rivals(i))).join(''))
+  options.forEach((i) =>
     click('mode' + i, () => {
       choose(i)
       close()
     }),
   )
-  $('mode' + mode).classList.add('selected')
+  $('mode' + mode)?.classList.add('selected')
 })
 // Draw only when dragged. The bike is also accessible from the View bike button.
 const turntable = $('turntable')
@@ -713,7 +763,7 @@ function reportData(t: Trial | undefined) {
         : game?.threeLives
           ? 'Three Lives'
           : 'Elimination'
-  const teams = game?.sumo?.teams ?? (game?.practice ? 1 : 2)
+  const teams = game?.practice ? 1 : teamCount(game!)
   return {
     version: '0.12',
     map: game?.mapId,
@@ -906,7 +956,8 @@ function updateCoach(g: Game) {
 }
 function restartLocal(g: Game) {
   start(g.bikes.length, 0, g.threeLives, g.sumo?.teams, g.objective?.kind, undefined, false, g.mapId)
-  game!.skill = g.skill
+  // The Bots button also counts for a rematch.
+  game!.skill = botLevel()
 }
 function menu() {
   if (lesson) return lessonMenu()
@@ -940,6 +991,7 @@ function menu() {
 }
 click('pause', menu)
 click('callout', () => game && view.nextRider(game, player))
+click('skip', () => (skipping = canSkip(game)))
 const rideInput = mountTouch(
   $('hud'),
   () => !!game && !trial && !reviewing && !panel.open && !identity.open,
@@ -975,6 +1027,7 @@ const keyMap: Record<string, number> = {
   ArrowLeft: 4,
   ArrowDown: 2,
   ArrowRight: 8,
+  KeyF: Key.fire,
 }
 window.onkeydown = (e) => {
   if (identity.open) return
@@ -1022,7 +1075,8 @@ window.onkeydown = (e) => {
   if (e.code === 'KeyE') view.glance = 1
   if (e.code === 'KeyR') view.nextRider(game, player)
   if (e.code === 'KeyC') view.first = !view.first
-  if (e.code === 'KeyF') {
+  if (e.code === 'Enter' && canSkip(game)) skipping = true
+  if (e.code === 'KeyP') {
     localStorage.stats = localStorage.stats === 'yes' ? 'no' : 'yes'
     show('fps', localStorage.stats === 'yes')
   }
@@ -1069,7 +1123,6 @@ function start(
 ) {
   identity.close()
   activeLobby = undefined
-  if (!socket && format === 'blade') id = bladeRunner ? 1 : 0
   matchNames = socket
     ? (riders ?? []).map((name, seat) => visibleName(name, seat, id, hideOthers))
     : Array.from({ length: count }, (_, i) => (i === id ? myName : ''))
@@ -1081,12 +1134,20 @@ function start(
   $('events').replaceChildren()
   player = id
   goals.reset()
-  applyColours(!!socket || format === 'blade')
+  applyColours(!!socket)
   historyBuffer = new Replay(count)
   matchTimes = trial ? undefined : new Trial()
   roundTrips = new RoundTrips()
-  game = new Game(count, !socket, lives, teams, trial && teams ? SUMO_TEST_SEED : undefined, format, mapId)
-  if (!socket && format === 'blade') for (const b of game.bikes) b.bot = b.id !== id
+  game = new Game(
+    count,
+    !socket,
+    lives,
+    teams,
+    trial ? (teams ? SUMO_TEST_SEED : TEST_SEED) : undefined,
+    format,
+    mapId,
+  )
+  skipping = false
   lesson = tutorial ? new FirstRide(game) : undefined
   coach.hidden = !tutorial
   coachState = -1
@@ -1101,12 +1162,13 @@ function start(
   show('objectiveHud', !!format)
   show('notice', false)
   lastObjective = ''
+  document.body.classList.remove('armed')
   noticeUntil = 0
   show('domeHud', !!teams)
   show('approach', !!teams)
   show('normalScore', !teams && !tutorial)
   $('hud').classList.toggle('sumoMode', !!teams)
-  if (!socket && !trial) game.skill = Number(localStorage.skill || '0')
+  if (!socket && !trial) game.skill = botLevel()
   audio.unlock()
   view.first = localStorage.camera === 'first'
   show('home', false)
@@ -1114,8 +1176,8 @@ function start(
   show('fps', localStorage.stats === 'yes')
   $('hud').style.setProperty('--team', teamRGB[game.bikes[id].team])
   $('fps').textContent = 'Measuring…'
-  show('blue', count > 1)
-  show('orange', count > 1)
+  show('blue', count > 1 && format !== 'gp')
+  show('orange', count > 1 && format !== 'gp')
   show('stock', game.threeLives)
   $('pips').style.setProperty('--team', teamRGB[game.bikes[id].team])
   // Keep held keys through a dropped connection. Key repeats are ignored, so
@@ -1140,7 +1202,7 @@ function play() {
   if (sumo && mode !== 1) return setupSumo()
   if (mode < 4)
     start(
-      [2, 1, 4, 8][mode],
+      objective === 'gp' ? 8 : [2, 1, 4, 8][mode],
       0,
       threeLives,
       0,
@@ -1192,31 +1254,51 @@ function map(g: Game) {
   const dx = zone ? zone.x - me.p.x : 0,
     dz = zone ? zone.z - me.p.z : 0
   const parkour = g.objective?.kind === 'parkour',
-    blade = g.objective?.kind === 'blade'
+    blade = g.objective?.kind === 'blade',
+    gp = g.objective?.kind === 'gp'
   const death = g.objective?.kind === 'death' || parkour
-  const centerX = blade ? me.p.x * 0.85 : death ? me.p.x + 48 : zone ? me.p.x + dx * 0.62 : 0,
-    centerZ = blade ? me.p.z * 0.56 : parkour ? me.p.z : death ? me.p.z * 0.45 : zone ? me.p.z + dz * 0.62 : 0
-  const range = blade
-    ? 172
-    : death
-      ? 111
-      : zone
-        ? Math.max(
-            12,
-            zone.radius * 1.29,
-            0.67 * Math.hypot(dx, dz) + 9,
-            zone.radius + 0.39 * Math.hypot(dx, dz) + 4,
-          )
-        : g.objective?.kind === 'race'
-          ? OUTER + 5
-          : RIM
+  const centerX = gp
+      ? me.p.x + me.d.x * 62
+      : blade
+        ? me.p.x + me.d.x * 40
+        : death
+          ? me.p.x + 48
+          : zone
+            ? me.p.x + dx * 0.62
+            : 0,
+    centerZ = gp
+      ? me.p.z + me.d.z * 62
+      : blade
+        ? me.p.z * 0.56
+        : parkour
+          ? me.p.z
+          : death
+            ? me.p.z * 0.45
+            : zone
+              ? me.p.z + dz * 0.62
+              : 0
+  const range =
+    blade || gp
+      ? 150
+      : death
+        ? 111
+        : zone
+          ? Math.max(
+              12,
+              zone.radius * 1.29,
+              0.67 * Math.hypot(dx, dz) + 9,
+              zone.radius + 0.39 * Math.hypot(dx, dz) + 4,
+            )
+          : g.objective?.kind === 'race'
+            ? OUTER + 5
+            : RIM
   const scale = 129 / range
   ctx.scale(scale, scale)
   ctx.translate(-centerX, -centerZ)
   ctx.strokeStyle = '#ffffff38'
   ctx.lineWidth = 1 / scale
   ctx.beginPath()
-  if (!death && !blade) ctx.arc(0, 0, g.sumo ? DECK_RADIUS : FLOOR, 0, Math.PI * 2)
+  if (!death && !blade && !gp) ctx.arc(0, 0, g.sumo ? DECK_RADIUS : FLOOR, 0, Math.PI * 2)
   ctx.stroke()
   if (g.sumo) {
     const d = g.sumo
@@ -1242,19 +1324,19 @@ function map(g: Game) {
     for (let j = 0; j < SECTORS; j++) line(j * ARC, INNER, OUTER, '#ffffff41', 1)
     line(((g.objective.passed[me.id] + 1) % SECTORS) * ARC, INNER, OUTER, '#61ffcf', 5)
     for (const w of barriers) line(w.a, w.lo, w.hi, '#ff9e38', 5)
-  } else if (!death && !blade)
+  } else if (!death && !blade && !gp)
     for (const radius of [PIT, LIP]) {
       ctx.beginPath()
       ctx.ellipse(0, 0, radius, radius / ASPECT, 0, 0, Math.PI * 2)
       ctx.stroke()
     }
-  if (parkour || blade) routeRadar(ctx, g, centerX)
+  if (parkour || blade || gp) routeRadar(ctx, g, centerX)
   else drawMapDetails(ctx, g, centerX)
   for (const b of g.bikes) {
     ctx.strokeStyle = teamRGB[b.team]
     const x = b.p.x - centerX,
       z = b.p.z - centerZ
-    if ((zone || death || blade) && x * x + z * z > range * range) {
+    if ((zone || death || blade || gp) && x * x + z * z > range * range) {
       if (b.alive) {
         const edge = range / Math.hypot(x, z)
         ctx.beginPath()
@@ -1327,7 +1409,6 @@ function text(id: string, t: string) {
   if (e.textContent !== t) e.textContent = t
 }
 function teamScore(g: Game, side: number) {
-  if (g.objective?.kind === 'blade') return g.bikes.filter((b) => b.alive && b.team === side).length
   return g.threeLives ? g.bikes.reduce((sum, b) => sum + (b.team === side ? b.lives : 0), 0) : g.score[side]
 }
 let lastCrash = -1
@@ -1411,33 +1492,44 @@ function instruments(g: Game) {
   if (b.boost && !lastBoost) audio.fx(108, 495, 0.7)
   lastBoost = !!b.boost
   audio.motor(speed, b.air, b.boost > 0, b.slip)
+  const hunt = g.objective?.kind === 'blade' ? g.objective : undefined,
+    race = g.objective?.kind === 'gp' ? g.objective : undefined
   const call = ready
-    ? String(countdown)
-    : g.status === 'end'
-      ? g.practice
-        ? 'CRASHED'
-        : g.winner === -1
-          ? 'DRAW'
-          : g.winner === b.team
-            ? g.threeLives || g.sumo || g.objective
-              ? 'VICTORY'
-              : 'ROUND WON'
-            : g.threeLives || g.sumo || g.objective
-              ? 'DEFEAT'
-              : 'ROUND LOST'
-      : b.respawn
-        ? 'RESPAWN IN ' + Math.ceil(b.respawn / 60)
-        : !b.alive
-          ? g.sumo && view.following === player
-            ? 'OUTSIDE AT ZERO'
-            : 'WATCHING  ' +
-              callsign(view.following, player, g.sumo?.teams, matchNames) +
-              (document.body.classList.contains('touch') ? '  ·  TAP' : '  ·  R')
-          : g.tick < 30
-            ? 'GO'
-            : ''
+    ? hunt
+      ? (isRunner(b, hunt) ? 'YOU RUN  ·  ' : 'YOU DEFEND  ·  ') + countdown
+      : String(countdown)
+    : race && (g.status === 'end' || race.done.includes(player))
+      ? 'P' + (race.done.indexOf(player) + 1)
+      : hunt && g.status === 'end'
+        ? g.winner === b.team
+          ? 'ROUND WON'
+          : 'ROUND LOST'
+        : g.status === 'end'
+          ? g.practice
+            ? 'CRASHED'
+            : g.winner === -1
+              ? 'DRAW'
+              : g.winner === b.team
+                ? g.threeLives || g.sumo || g.objective
+                  ? 'VICTORY'
+                  : 'ROUND WON'
+                : g.threeLives || g.sumo || g.objective
+                  ? 'DEFEAT'
+                  : 'ROUND LOST'
+          : b.respawn
+            ? 'RESPAWN IN ' + Math.ceil(b.respawn / 60)
+            : !b.alive
+              ? g.sumo && view.following === player
+                ? 'OUTSIDE AT ZERO'
+                : 'WATCHING  ' +
+                  callsign(view.following, player, teamCount(g), matchNames) +
+                  (document.body.classList.contains('touch') ? '  ·  TAP' : '  ·  R')
+              : g.tick < 30
+                ? 'GO'
+                : ''
   text('callout', call)
   show('callout', !g.lesson && !!call)
+  show('skip', canSkip(g) && !skipping)
   updateCoach(g)
   // Say how to ride until the bike moves, then what to aim for.
   const parked = ready || (b.alive && !b.air && speed < 0.05)
@@ -1457,21 +1549,23 @@ function instruments(g: Game) {
           : 'HOLD W TO RIDE   /   A D TO STEER   /   SHIFT TO BOOST'
         : g.sumo
           ? 'BE INSIDE THE DOME AT ZERO   /   RAM RIVALS OUT'
-          : g.objective?.kind === 'blade'
-            ? b.team
-              ? 'EVADE LASERS  /  REACH THE BLADES'
-              : 'FACE A RUNNER  /  AUTO LASER'
-            : g.objective?.kind === 'parkour'
-              ? 'POWER OVER YELLOW RAMPS  /  FIRST BIKE WINS'
-              : g.objective?.kind === 'death'
-                ? 'CHOOSE A ROUTE   /   FIRST RIDER WINS'
-                : g.objective?.kind === 'race'
-                  ? '3 LAPS   /   DODGE STRIPED BARRIERS   /   FIRST BIKE WINS'
-                  : g.objective
-                    ? 'STEAL THEIR FLAG   /   RETURN WITH YOUR FLAG HOME'
-                    : g.practice
-                      ? 'RIDE UP THE WALL   /   YOUR TRAIL BREAKS YOU'
-                      : 'CUT IN FRONT OF RIVALS   /   DON’T TOUCH SOLID TRAILS',
+          : g.objective?.kind === 'gp'
+            ? 'BRAKE BEFORE THE BEND  /  TOP 3 OPENS THE NEXT TRACK'
+            : g.objective?.kind === 'blade'
+              ? isRunner(b, g.objective)
+                ? 'BRAKE FOR LIGHT WALLS  /  FIRST ACROSS GETS MISSILES'
+                : 'JUMP THE BRIDGE  /  YOUR LIGHT STOPS RUNNERS'
+              : g.objective?.kind === 'parkour'
+                ? 'POWER OVER YELLOW RAMPS  /  FIRST BIKE WINS'
+                : g.objective?.kind === 'death'
+                  ? 'CHOOSE A ROUTE   /   FIRST RIDER WINS'
+                  : g.objective?.kind === 'race'
+                    ? '3 LAPS   /   DODGE STRIPED BARRIERS   /   FIRST BIKE WINS'
+                    : g.objective
+                      ? 'STEAL THEIR FLAG   /   RETURN WITH YOUR FLAG HOME'
+                      : g.practice
+                        ? 'RIDE UP THE WALL   /   YOUR TRAIL BREAKS YOU'
+                        : 'CUT IN FRONT OF RIVALS   /   DON’T TOUCH SOLID TRAILS',
   )
   // The radar is a 280px canvas. Keep the world at full speed and redraw the map at 30 Hz.
   if (lastMapTick > g.tick || g.tick - lastMapTick >= 2 || g.status !== 'race' || !b.alive) {
@@ -1532,6 +1626,17 @@ function frame(now: number) {
   if (predict) predict.update(game, player, keys, dt, ping, now)
   else {
     accumulator += dt * 60
+    // Out of the fight, with only bots left. Run the rest at full tilt.
+    if (skipping) {
+      const until = performance.now() + 9
+      while (canSkip(game) && performance.now() < until) {
+        game.step()
+        historyBuffer?.record(game)
+      }
+      skipping = canSkip(game)
+      view.cut = true
+      accumulator = 0
+    }
     while (accumulator >= 1) {
       if (!trial || !game.bikes[player].bot)
         game.bikes[player].keys = trial ? trialKeys(game.tick) : keys | (tapBoost ? 16 : 0)
@@ -1571,37 +1676,59 @@ function frame(now: number) {
     const g = game,
       online = !!socket
     resultsAt = performance.now()
+    const gp = g.objective?.kind === 'gp' ? g.objective : undefined
+    const place = gp ? gp.done.indexOf(player) + 1 : 0
+    const level = gpLevel(),
+      here = isGp(g.mapId) ? gpTracks.indexOf(g.mapId) : -1
+    const opened = place > 0 && place < 4 && here === level && level < gpTracks.length - 1
+    if (opened) localStorage.setItem('gpLevel', String(level + 1))
+    const next = gp && here < gpLevel() ? gpTracks[here + 1] : undefined
     open(
-      g.winner < 0 ? 'Draw' : g.winner === g.bikes[player].team ? 'Victory' : 'Defeat',
+      gp
+        ? place === 1
+          ? 'You won'
+          : 'You finished ' + ordinal(place)
+        : g.winner < 0
+          ? 'Draw'
+          : g.winner === g.bikes[player].team
+            ? 'Victory'
+            : 'Defeat',
       '<p>' +
-        (g.sumo
-          ? 'Dome ' +
-            (g.sumo.index + 1) +
-            ' · ' +
-            (g.winner === -1 ? 'No riders inside' : teamNames[g.winner] + ' wins')
-          : (g.objective
-              ? g.objective.kind === 'ctf'
-                ? 'Captures'
-                : g.objective.kind === 'blade'
-                  ? 'Riders left'
-                  : g.objective.kind !== 'race'
-                    ? 'Sections cleared'
-                    : 'Gates passed'
-              : g.threeLives
-                ? 'Lives remaining'
-                : 'Rounds won') +
-            ' &nbsp; · &nbsp; ' +
-            teamNames[0] +
-            ' ' +
-            teamScore(g, 0) +
-            ' &nbsp; / &nbsp; ' +
-            teamNames[1] +
-            ' ' +
-            teamScore(g, 1)) +
+        (gp
+          ? opened
+            ? 'New track open · ' + maps[gpTracks[level + 1]][0]
+            : place > 3 && here === level && level < gpTracks.length - 1
+              ? 'Finish in the top 3 to open ' + maps[gpTracks[level + 1]][0]
+              : maps[g.mapId][0] + ' · ' + g.bikes.length + ' riders'
+          : g.sumo
+            ? 'Dome ' +
+              (g.sumo.index + 1) +
+              ' · ' +
+              (g.winner === -1 ? 'No riders inside' : teamNames[g.winner] + ' wins')
+            : (g.objective
+                ? g.objective.kind === 'ctf'
+                  ? 'Captures'
+                  : g.objective.kind === 'blade'
+                    ? 'Rounds won'
+                    : g.objective.kind !== 'race'
+                      ? 'Sections cleared'
+                      : 'Gates passed'
+                : g.threeLives
+                  ? 'Lives remaining'
+                  : 'Rounds won') +
+              ' &nbsp; · &nbsp; ' +
+              teamNames[0] +
+              ' ' +
+              teamScore(g, 0) +
+              ' &nbsp; / &nbsp; ' +
+              teamNames[1] +
+              ' ' +
+              teamScore(g, 1)) +
         '</p>' +
         goals.summary(g, player) +
         board(g, player, matchNames) +
-        button('again', 'Rematch', true) +
+        (next && !online ? button('nextTrack', 'Next · ' + maps[next][0], true) : '') +
+        button('again', gp ? 'Race again' : 'Rematch', !next || online) +
         reviewButton() +
         reportButton() +
         button('quit', 'Main menu'),
@@ -1609,11 +1736,18 @@ function frame(now: number) {
     bindSaveReport(matchTimes)
     bindReview()
     click('again', () => (online ? send({ type: 'ready' }) : restartLocal(g)))
+    if (next && !online)
+      click('nextTrack', () => {
+        localStorage.setItem('gpMap', next)
+        showMap()
+        start(8, 0, false, 0, 'gp', undefined, false, next)
+      })
     click('quit', home)
     // Releasing Space or Enter must not press whichever button got focus.
     $('caption').focus({ preventScroll: true })
   }
 }
+const ordinal = (n: number) => n + (n === 2 ? 'nd' : n === 3 ? 'rd' : n === 1 ? 'st' : 'th')
 function joinInput() {
   return (
     '<label class="joinLabel" for="code">Got a code or invite link?</label>' +
@@ -1670,7 +1804,18 @@ function connectMenu(priv: boolean) {
       '</p>' +
       '<div class="sizes">' +
       [1, 2, 4]
-        .map((n) => button('size' + n, priv ? (n === 1 ? '2 players' : 'Up to ' + n * 2) : n + ' v ' + n))
+        .map((n) =>
+          button(
+            'size' + n,
+            priv
+              ? n === 1
+                ? '2 players'
+                : 'Up to ' + n * 2
+              : objective === 'gp'
+                ? n * 2 + ' riders'
+                : n + ' v ' + n,
+          ),
+        )
         .join('') +
       '</div>' +
       button('hostMode', 'Change game') +
@@ -1726,8 +1871,8 @@ function waiting(l: Lobby) {
 }
 function renderLobby(l: Lobby) {
   const me = l.players.find((p) => p.id === l.id)!
-  const teams = l.teams || 2
-  const blade = l.format === 'blade'
+  // Tron:GP has no teams. Everyone races for themselves.
+  const teams = l.format === 'gp' ? 1 : l.teams || 2
   const first = !panel.open || !$('lobbyStatus')
   if (first) {
     const title = l.format ? names[l.format] : l.teams ? 'Sumo' : l.threeLives ? '3 Lives' : 'Elimination'
@@ -1822,8 +1967,7 @@ function renderLobby(l: Lobby) {
       '<div><b class="side' +
       team +
       '">' +
-      teamNames[team] +
-      (blade ? (team ? ' · Runners' : ' · Defenders') : '') +
+      (teams === 1 ? 'Riders' : teamNames[team]) +
       '</b>' +
       seats +
       '</div>'
@@ -1848,7 +1992,6 @@ function renderLobby(l: Lobby) {
     $('fill').classList.toggle('primary', !l.fill && l.players.every((p) => p.ready))
     const hasSpace = (team: number) => l.players.filter((p) => p.id % teams === team).length < l.count / teams
     show('swap', teams === 2 && hasSpace(1 - (me.id % 2)))
-    if (blade) text('swap', me.id % 2 ? 'Defend instead' : 'Run instead')
     show('teamOption', teams > 2 && !full && teams < l.count)
     const choice = $('teamChoice') as HTMLSelectElement
     choice.value = String(me.id % teams)
@@ -1896,7 +2039,7 @@ function connect(m: object, resuming = false) {
   }, 4500)
   ws.onopen = () => {
     clearTimeout(timeout)
-    send(resuming ? m : { ...m, name: myName })
+    send(resuming ? m : { ...m, name: myName, gp: gpLevel() })
     send({ type: 'ping', sent: performance.now() })
     clearInterval(pingTimer)
     pingTimer = window.setInterval(() => {
@@ -2008,7 +2151,7 @@ function drawReview(dt: number, cut = false) {
   text('stamp', ((reviewAt - h.begin) / 60).toFixed(1) + ' / ' + ((h.end - h.begin) / 60).toFixed(1) + ' s')
   text(
     'follow',
-    callsign(reviewId, player, h.view.sumo?.teams, matchNames) + (h.view.bikes.length > 1 ? '   ›' : ''),
+    callsign(reviewId, player, teamCount(h.view), matchNames) + (h.view.bikes.length > 1 ? '   ›' : ''),
   )
   $('follow').toggleAttribute('disabled', h.view.bikes.length < 2)
   text('angle', view.first ? 'HELMET' : 'CHASE')
@@ -2243,40 +2386,122 @@ function objectiveHud(g: Game) {
     else if (atHome(own) && (prev[2] >= 0 || prev[3] > 0)) notice = 'YOUR FLAG RETURNED'
     else if (theirs.rider >= 0 && prev[4] !== theirs.rider) notice = 'TEAMMATE HAS THE FLAG'
     else if (atHome(theirs)) notice = 'ENEMY FLAG RETURNED'
+  } else if (o.kind === 'gp') {
+    const t = gpTrack(g.mapId),
+      at = locate(t, b.p.x, b.p.z),
+      place = gpOrder(g, o).indexOf(player) + 1,
+      lap = gpLap(o, player, t.laps)
+    const gap = t.length / t.n,
+      ahead = (at.i + Math.round((14 + b.speed * 0.4) / gap)) % t.n
+    angle = Math.atan2(
+      (t.z[ahead] - b.p.z) * b.d.x - (t.x[ahead] - b.p.x) * b.d.z,
+      (t.x[ahead] - b.p.x) * b.d.x + (t.z[ahead] - b.p.z) * b.d.z,
+    )
+    // Call the next bend early enough to brake for it.
+    let next = 0
+    while (next < 45 && !t.k[(at.i + next) % t.n]) next++
+    const bend = t.k[(at.i + next) % t.n],
+      radius = 1 / Math.abs(bend)
+    label = o.done.includes(player)
+      ? 'FINISHED'
+      : Math.abs(angle) > 1.9
+        ? 'WRONG WAY'
+        : Math.abs(at.off) > ROAD + 1
+          ? 'OFF THE ROAD'
+          : bend
+            ? (radius < 20 ? 'HAIRPIN ' : radius < 34 ? 'SHARP ' : '') +
+              (bend > 0 ? 'RIGHT' : 'LEFT') +
+              (next ? '  ·  ' + Math.round(next * gap) + ' M' : '')
+            : 'FLAT OUT'
+    attention =
+      label === 'WRONG WAY' ||
+      label === 'OFF THE ROAD' ||
+      (radius < 34 && next > 0 && b.speed * b.speed > 70 * next * gap)
+    label = 'P' + place + ' / ' + g.bikes.length + '  ·  ' + label
+    text('round', 'TRON:GP  /  ' + maps[g.mapId][0].toUpperCase())
+    text('clock', 'LAP ' + lap + ' / ' + t.laps)
+    token = String(o.passed[player] < 0 ? 1 : lap) + '/' + o.done.length
+    if (o.done.length && lastObjective.endsWith('/0') && !o.done.includes(player))
+      notice = 'WINNER IS HOME  ·  FINISH IN 25 S'
+    else if (lap > (parseInt(lastObjective) || 1)) notice = lap === t.laps ? 'FINAL LAP' : 'LAP ' + lap
   } else if (o.kind === 'blade') {
-    const armed = o.armed[player],
-      lock = o.beams.find((l) => l.target === player && l.fire > g.tick)
-    const enemy = closestRival(g, b)
-    const dest = b.team && !armed ? nextOpening(b) : b.team && b.p.y > 0 ? { x: 269, z: 0 } : enemy?.p
+    const runs = isRunner(b, o),
+      armed = o.armed === player,
+      high = onDeck(b),
+      foe = closestRival(g, b),
+      aimedAt = armed ? g.bikes[o.target] : undefined,
+      charge = Math.min(1, (g.tick - o.since) / LOCK_TIME)
+    const inbound = o.shots.some((s) => s.target === player),
+      locked = !runs && o.armed >= 0 && o.target === player
+    let dest: { x: number; z: number } | undefined = foe?.p
+    if (!runs) {
+      const plan = bestRamp(g, b, o)
+      if (inbound || locked) {
+        attention = true
+        label = inbound ? 'MISSILE INCOMING' : 'MISSILE LOCK  ·  SWERVE'
+      } else if (plan) {
+        // Swing out to the foot of the ramp first, then aim at its top.
+        const { ramp } = plan
+        const lined = Math.abs(b.p.x - ramp.x) < RAMP.half && b.p.z * ramp.side > RAMP.lip
+        dest = { x: ramp.x, z: ramp.side * (lined ? 0 : RAMP.foot + 6) }
+        label = 'JUMP IN FRONT OF A RUNNER  ·  ' + Math.ceil(Math.max(0, plan.eta)) + ' S'
+      } else label = 'CUT ACROSS THE RUNNER'
+    } else if (armed && high) {
+      dest = { x: b.p.x + 40, z: b.p.z }
+      label = 'MISSILES READY  ·  DROP DOWN'
+    } else if (armed) {
+      if (aimedAt) dest = aimedAt.p
+      attention = charge >= 1 && !!aimedAt
+      label = !aimedAt
+        ? 'POINT AT A DEFENDER'
+        : charge < 1
+          ? 'LOCKING  ·  ' + Math.floor(charge * 100) + '%'
+          : document.body.classList.contains('touch')
+            ? 'LOCKED  ·  TAP FIRE'
+            : 'LOCKED  ·  PRESS F'
+    } else if (o.done.includes(player)) {
+      dest = { x: b.p.x + 40, z: b.p.z }
+      label = high ? 'NEXT IN LINE  ·  WAIT HERE' : 'NEXT IN LINE  ·  STAY ALIVE'
+    } else if (!high && !b.air && b.p.y < 1) {
+      const back = ramps
+        .filter((r) => r.side === (Math.sign(b.p.z) || 1))
+        .sort((p, q) => Math.abs(p.x - b.p.x) - Math.abs(q.x - b.p.x))[0]
+      dest = { x: back.x, z: back.side * (Math.abs(b.p.x - back.x) < RAMP.half ? 0 : RAMP.foot + 6) }
+      label = 'RIDE A RAMP BACK UP'
+    } else {
+      dest = { x: b.p.x + 40, z: 0 }
+      const wall = g.bikes.some(
+        (r) =>
+          !isRunner(r, o) &&
+          r.trail.some(
+            (q) =>
+              q.p.y > DECK - 0.5 &&
+              Math.abs(q.p.z) < EDGE &&
+              q.p.x > b.p.x &&
+              q.p.x < b.p.x + 95 &&
+              g.tick - q.t < LIFE,
+          ),
+      )
+      attention = wall
+      label = wall
+        ? 'LIGHT WALL  ·  BRAKE'
+        : shelters.some((x) => Math.abs(b.p.x - x) < SHELTER)
+          ? 'SAFE POINT'
+          : 'REACH THE MISSILES  ·  ' + Math.ceil(Math.max(0, BLADE_FINISH - b.p.x)) + ' M'
+    }
     if (dest) {
       const dx = dest.x - b.p.x,
         dz = dest.z - b.p.z
       angle = Math.atan2(dz * b.d.x - dx * b.d.z, dx * b.d.x + dz * b.d.z)
     }
-    const cooldown = Math.max(0, o.next[player] - g.tick)
-    const charge = o.beams.some((l) => l.by === player && l.fire > g.tick)
-    label = b.team
-      ? !armed
-        ? 'CLEAR THE DECK  ·  ' + Math.ceil(BLADE_FINISH - b.p.x) + ' M'
-        : b.p.y > 0
-          ? 'BLADES  ·  TAKE THE RAMP'
-          : 'GUIDED BLADES  ·  ' + (o.shots.some((s) => s.by === player) ? 'TRACKING' : 'FACE A DEFENDER')
-      : charge
-        ? 'LASER  ·  LOCKED'
-        : cooldown
-          ? 'LASER  ·  ' + (cooldown / 60).toFixed(1) + ' S'
-          : 'FACE A RUNNER TO FIRE'
-    if (lock) {
-      attention = true
-      label = 'LASER LOCK  ·  BRAKE OR BOOST'
-    }
-    token = String(Number(armed)) + '/' + String(lock?.fire ?? 0) + '/' + String(o.next[player])
-    if (armed && lastObjective.startsWith('0/')) notice = 'GUIDED BLADES ONLINE'
-    else if (lock && Number(lastObjective.split('/')[1]) !== lock.fire) notice = 'DODGE'
-    else if (lastObjective && Number(lastObjective.split('/')[2]) !== o.next[player])
-      audio.fx(armed ? 490 : 220, armed ? 1220 : 78, 0.17)
-    text('round', me ? 'RUNNERS  /  ONE LIFE' : 'DEFENDERS  /  ONE LIFE')
-    text('clock', duration(Math.max(0, BLADE_TIME - g.tick)))
+    document.body.classList.toggle('armed', armed && !high)
+    token = [o.round, o.armed, Number(inbound), o.shots.length].join('/')
+    const [, before, hot] = lastObjective.split('/').map(Number)
+    if (armed && before !== player) notice = 'MISSILES ONLINE'
+    else if (o.armed >= 0 && before < 0) notice = runs ? 'TEAMMATE HAS MISSILES' : 'RUNNER HAS MISSILES'
+    else if (inbound && !hot) notice = 'MISSILE INCOMING'
+    text('round', 'ROUND ' + (o.round + 1) + ' / ' + ROUNDS + '  /  ' + (runs ? 'RUN' : 'DEFEND'))
+    text('clock', duration(Math.max(0, o.until - g.tick)))
   } else if (o.kind === 'death' || o.kind === 'parkour') {
     const section = o.passed[player],
       x = b.p.x

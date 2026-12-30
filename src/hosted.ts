@@ -47,7 +47,7 @@ export class HostedRoom {
       return
     }
     if (m.type === 'key') {
-      this.keys = m.keys & 31
+      this.keys = m.keys & 63
       if (this.keys & 16) this.boost++
     } else if (!this.identity && !this.first) this.first = m
     else if (this.agenda.length < 8) this.agenda.push({ ...m, action: crypto.randomUUID() })

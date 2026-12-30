@@ -49,6 +49,7 @@ export function mountTouch(
       <button data-ride="${Key.right}" aria-label="Turn right">${glyph('M5 12h14m-7-7 7 7-7 7')}</button>
     </div>
     <div class="touchDrive" role="group" aria-label="Speed">
+      <button data-ride="${Key.fire}" class="tapFire">${glyph('M12 2v20M2 12h20M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12')}Fire</button>
       <button data-ride="${Key.boost}" class="tapBoost">${glyph('M5 5l7 7-7 7m8-14 7 7-7 7')}Boost</button>
       <button data-ride="${Key.brake}" class="tapBrake">${glyph('M5 7h14M5 12h14M5 17h14')}Brake</button>
       <button data-ride="${Key.gas}" class="tapGo">${glyph('M5 13l7-7 7 7M6 19l6-6 6 6')}Go</button>

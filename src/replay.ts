@@ -1,6 +1,7 @@
 import { type Objective, copyObjective } from './objectives.ts'
 import type { Dome } from './sumo.ts'
-import { Game, Bike, LIFE, clamp, type Point } from './sim.ts'
+import { Game, Bike, clamp, LIFE, type Point } from './sim.ts'
+import { life, teamCount } from './network.ts'
 
 const DURATION = 600,
   STRIDE = 22,
@@ -113,12 +114,10 @@ export class Replay {
     g.objective = a.objective
     const t = (tick - a.tick) / Math.max(1, z.tick - a.tick)
     for (const b of g.bikes) {
-      b.team = b.id % (g.sumo?.teams ?? 2)
+      b.team = b.id % teamCount(g)
       restore(b, a.pose, z.pose, t)
       b.trail.length = 0
-      for (const pt of this.tracks[b.id])
-        if (pt.t <= tick && tick - pt.t < (g.sumo ? 60 : g.objective?.kind === 'blade' ? 64 : LIFE))
-          b.trail.push(pt)
+      for (const pt of this.tracks[b.id]) if (pt.t <= tick && tick - pt.t < life(g, b)) b.trail.push(pt)
     }
     return g
   }

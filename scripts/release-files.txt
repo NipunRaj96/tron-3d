@@ -33,6 +33,9 @@ src/deathScene.ts
 src/dome.ts
 src/goals.css
 src/goals.ts
+src/gp.ts
+src/gpProps.ts
+src/gpScene.ts
 src/hosted.ts
 src/icons.ts
 src/impact.ts
@@ -81,6 +84,7 @@ tests/firefox.py
 tests/formats.py
 tests/game.test.ts
 tests/goals.test.ts
+tests/gp.test.ts
 tests/handling.test.ts
 tests/hardening.test.ts
 tests/highlights.py

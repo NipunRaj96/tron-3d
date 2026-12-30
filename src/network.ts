@@ -1,4 +1,5 @@
-import { bladeMove, BLADE_SPEED, type Blade } from './blade.ts'
+import { bladeMove, MISSILE_SPEED, trailLife, type Missile } from './blade.ts'
+import { gpMove } from './gp.ts'
 import { parkourMove } from './parkour.ts'
 import type { MapId } from './maps.ts'
 import { deathMove } from './death.ts'
@@ -68,6 +69,9 @@ export function snapshot(g: Game, from: number) {
   }
 }
 export type Frame = ReturnType<typeof snapshot>
+export const teamCount = (g: Game) => g.sumo?.teams ?? (g.objective?.kind === 'gp' ? g.bikes.length : 2)
+export const life = (g: Game, b: Bike) =>
+  g.sumo ? 60 : g.objective?.kind === 'blade' ? trailLife(b, g.objective) : LIFE
 export function receive(g: Game, p: Frame) {
   const reset = p.full || p.tick < g.tick || p.status === 'ready'
   if (p.mapId) g.mapId = p.mapId
@@ -91,18 +95,17 @@ export function receive(g: Game, p: Frame) {
     b.v.fromArray(v)
     b.push.fromArray(push)
     if (reset) b.trail = []
-    while (b.trail.length && g.tick - b.trail[0].t >= (g.sumo ? 60 : g.objective?.kind === 'blade' ? 64 : LIFE))
-      b.trail.shift()
+    while (b.trail.length && g.tick - b.trail[0].t >= life(g, b)) b.trail.shift()
     // A complete rejoin frame can overlap the next room delta by two simulation ticks.
     for (const pt of points)
       if (pt[0] > (b.trail.at(-1)?.t ?? -1))
         b.trail.push({ t: pt[0], p: new Vector3().fromArray(pt, 1), n: new Vector3().fromArray(pt, 4) })
   })
 }
-// Guided blades cover almost six metres between frames. Carry them onward.
-function fly(shots: Blade[], ticks: number) {
+// Missiles cover almost six metres between frames. Carry them onward.
+function fly(shots: Missile[], ticks: number) {
   return shots.map((s) => {
-    const step = (BLADE_SPEED * ticks) / Math.max(0.01, Math.hypot(s.dx, s.dy, s.dz))
+    const step = (MISSILE_SPEED * ticks) / Math.max(0.01, Math.hypot(s.dx, s.dy, s.dz))
     return { ...s, x: s.x + s.dx * step, y: s.y + s.dy * step, z: s.z + s.dz * step }
   })
 }
@@ -209,6 +212,7 @@ export class Prediction {
           if (own && ownSteps) predicted.keys = this.held(now! - ((steps - 1 - j) * 1000) / 60)
           if (h.objective?.kind === 'death') deathMove(predicted, predicted.keys)
           else if (h.objective?.kind === 'parkour') parkourMove(predicted, predicted.keys, h.mapId)
+          else if (h.objective?.kind === 'gp') gpMove(predicted, predicted.keys, h.mapId)
           else if (h.objective?.kind === 'blade') bladeMove(predicted, predicted.keys, h.objective)
           else move(predicted, predicted.keys, h.objective?.kind === 'race', h.mapId)
         }

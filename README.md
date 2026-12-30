@@ -1,12 +1,12 @@
 # Tron:3D v0.12
 
-Race a light bike across a city, trap your rivals in a bowl or shove them out of a shrinking safe zone. Choose from nine modes and ten maps. Play alone, against bots or with up to seven friends in a WebGL 2 browser. A Node.js server and an offline edition are included.
+Race a light bike across a city, trap your rivals in a bowl or shove them out of a shrinking safe zone. Choose from ten modes and sixteen maps. Play alone, against bots or with up to seven friends in a WebGL 2 browser. A Node.js server and an offline edition are included.
 
 **For Death Race**, select **Mode → Death Race → Play**. Skybreak is selected automatically. Under **Rivals**, select **2 v 2 bots** for four bikes on the starting line. To race friends on the same course, choose Skybreak and then **Play with friends**.
 
 ## Get started
 
-- **Play offline** by running `npm run portable` and opening the HTML file it creates in a WebGL 2 browser. All nine modes work.
+- **Play offline** by running `npm run portable` and opening the HTML file it creates in a WebGL 2 browser. All ten modes work.
 - **Develop** with Node 24 and the commands in [Run](#run).
 - **Test rooms** using two separate browser profiles on the local server. Friends on other computers need a server they can reach. See [Deploy](#deploy).
 
@@ -51,11 +51,12 @@ Run `npm run portable` to create `Tron-3D-v012-offline.html`. Download the HTML 
 
 ## Choose a match
 
-The game has eight competitive modes and solo Free Ride. Open **Rivals** to choose your opponents. Choose **1 bot** for a duel or **2 v 2 bots** or **4 v 4 bots** for team practice. **Free Ride** is solo. For human riders, choose **Online players** or **Friends**. Select a mode and map before choosing opponents. Sumo has its own team setup.
+The game has nine competitive modes and solo Free Ride. Open **Rivals** to choose your opponents. Choose **1 bot** for a duel or **2 v 2 bots** or **4 v 4 bots** for team practice. **Free Ride** is solo. For human riders, choose **Online players** or **Friends**. Select a mode and map before choosing opponents. Sumo has its own team setup.
 
 | Mode | Goal | Trail rule |
 |---|---|---|
-| Blade Run | Red earns guided blades on the raised course. Blue defends with lasers. One life each. | Harmless |
+| Tron:GP | Finish in the top 3 of eight riders to open the next track | No trails |
+| Blade Run | Run the bridge or cut it off. Six rounds, swapping sides | Only a defender's light is lethal, and only to runners |
 | Parkour | Clear the jumps and finish first for your team | Own and enemy trails become lethal after two seconds |
 | Death Race | Get any teammate across Skybreak’s finish line first | Lethal after a two-second start, with friendly trails safe |
 | Three Lives | Outlast the other side with three lives per rider | Own and enemy trails are lethal |
@@ -65,13 +66,31 @@ The game has eight competitive modes and solo Free Ride. Open **Rivals** to choo
 | Capture the Flag | Bring the enemy flag home three times, or lead at three minutes | Own and enemy trails are lethal |
 | Circuit Rush | Get one teammate across the finish first | Own and enemy trails are lethal |
 
+## Tron:GP
+
+Eight bikes race on closed circuits. There are no trails and no knockouts. Bots fill every seat without a player. Finish in the top 3 to open the next track. Bots get quicker and corners get tighter as you go.
+
+| Track | Character | Laps |
+|---|---|---:|
+| Redline | Long straights and seven corners | 3 |
+| Seabreak | Fast sweepers and one hairpin | 3 |
+| Northlight | A chain of left and right turns | 2 |
+| Sunhill | Chicanes over rolling hills | 2 |
+| Starfall | A hairpin climb, esses and a huge straight | 2 |
+| Plunge | Sixteen tight corners and a blind drop | 2 |
+
+Brake in a straight line before a bend, then accelerate out of it. The top of the screen calls the next corner, and boards count down from 150 m. Running wide onto the gravel or into the barrier only costs speed. Once the winner is home, everyone else has 25 seconds to finish.
+
+Unlocked tracks are saved in the browser. Online and in friends rooms, every rider needs to have unlocked the track themselves.
+
 ## Blade Run on Bastion
 
-Pick Runner or Defender for local play. Online, choose a side before readying up. Both sides have a single life per rider. When you are out you can watch the remaining riders.
+A match is six rounds with one life each. The first role is random and teams swap every round. Three rounds each is a tie.
 
-- **Red runners** use the raised platform. Dodge striped barriers and time braking or boosting to escape the orange laser warning. Lit shields block line of sight. The beam follows you, then commits half a second before it fires, so be braking, boosting or swerving at that moment. Only one laser can lock onto a runner at a time. Crossing the green arch arms only the rider who crossed. Descend the ramp, face defenders and launch unlimited guided blades. Other runners still have to earn their own blades.
-- **Blue defenders** patrol the lower deck. Face a runner to start a laser lock. The warning marks where the laser will hit. If they dodge, reposition and try again.
-- Weapons fire automatically on target and recharge between shots. The last team standing wins. Simultaneous elimination is a draw. Blue wins if both teams survive for 105 seconds.
+- **Runners** race across the bridge. Watch the ramps and brake for walls of light. Four safe points shield both sides, but their field slows you to 75 km/h. If you fall off, you can ride a ramp back up.
+- **Defenders** ride underneath. Jump over the bridge from a ramp to leave a wall of light across it for up to four seconds. Your light also stops runners on the lower level.
+- The **first runner across** gets unlimited guided missiles. Drop to the lower level, point the bike at a defender for two seconds to lock on, then press **F** or tap **Fire**. One missile takes out one bike. If the armed runner is knocked out, the next one home takes over.
+- Defenders win a round by stopping every runner or running out the clock. Teammates cannot hurt each other.
 
 ## Parkour
 
@@ -103,14 +122,14 @@ Select a mode first. Multi-map modes show a choice with course diagrams. Single-
 | Halo Circuit | Three laps of staggered barriers with an inside and outside line. |
 | Skyrail | Parkour above a city, with high and low crossings. |
 | Magma Run | Parkour across molten channels and moving crushers. |
-| Bastion | Blade Run with an elevated course and a lower pursuit deck. |
+| Bastion | Blade Run with a long bridge, ten jump ramps and a lower pursuit deck. |
 | Skybreak | Point-to-point team racing with two route choices and a shared crossing. |
 
 ## Choose your bike colour
 
 Select a swatch under the bike on the home screen. The preview and **View Bike** show your choice immediately. The browser remembers it for every match against bots and for **Free Ride**. Local teammates share your colour. The opposing team gets a contrasting colour. The helmet, suit, bike, trail, lights, crash fragments, radar, flag bases, standings and replay all use the same team colours.
 
-Online matches, rooms with friends and **Blade Run** lock team colours. The first team is Blue and the second is Red. This includes invite links, rematches and bot substitutes in an online room. For Sumo with three to eight teams, each extra team has a distinct colour. Switch back to a local mode to restore your saved colour.
+Online matches and rooms with friends lock team colours. The first team is Blue and the second is Red. This includes invite links, rematches and bot substitutes in an online room. For Sumo with three to eight teams, each extra team has a distinct colour. Switch back to a local mode to restore your saved colour.
 
 ## Capture the Flag
 
@@ -164,7 +183,9 @@ Use **Settings → Arena light** to switch between Dusk and Midnight. Choose **F
 | Q / E, Space | Hold to glance left, right or behind. |
 | Tab | Hold for knockouts, falls and top speeds. The bottom row shows match time and your wall and air time. |
 | R | When out of lives, follow the next surviving rider. |
-| F | Toggle frame times, render width and online round-trip time. |
+| F | Fire a missile in Blade Run. |
+| Enter | Once you are out of a local round, skip to its result. |
+| P | Toggle frame times, render width and online round-trip time. |
 | Esc | Pause a local match or open the menu in an online match. |
 
 In trail combat, your own trail and all enemy trails are lethal for four seconds. Teammates have an arrow above them and leave a safe dashed trail. Bike bodies bounce on contact. A rider can still score a knockout from a trail after crashing.

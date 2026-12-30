@@ -1,15 +1,17 @@
 import type { Game } from './sim.ts'
 import { FINISH, SECTORS, TARGET } from './objectives.ts'
+import { gpOrder } from './gp.ts'
 
-type Mode = 'lives' | 'rounds' | 'sumo' | 'ctf' | 'race' | 'practice' | 'death' | 'parkour' | 'blade'
-const modes: Mode[] = ['lives', 'rounds', 'sumo', 'ctf', 'race', 'death', 'parkour', 'blade', 'practice']
+type Mode = 'lives' | 'rounds' | 'sumo' | 'ctf' | 'race' | 'practice' | 'death' | 'parkour' | 'blade' | 'gp'
+const modes: Mode[] = ['lives', 'rounds', 'sumo', 'ctf', 'race', 'death', 'parkour', 'blade', 'gp', 'practice']
 const labels = {
   lives: ['3 Lives', 'knockout', 'Catch a rival in your trail.'],
   rounds: ['Elimination', 'knockout', 'Cut across a rival’s path.'],
   sumo: ['Sumo', 'dome', 'Be inside the blue dome at zero.'],
   ctf: ['Capture the Flag', 'capture', 'Bring their flag back to your base.'],
   parkour: ['Parkour', 'section', 'Land the first section.'],
-  blade: ['Blade Run', 'knockout', 'Line up a shot on an opponent.'],
+  blade: ['Blade Run', 'knockout', 'Stop a runner or win the missiles.'],
+  gp: ['Tron:GP', 'rider beaten', 'Finish ahead of someone.'],
   death: ['Death Race', 'section', 'Pass the first fork on Skybreak.'],
   race: ['Circuit Rush', 'gate', 'Ride through the next green gate.'],
   practice: ['Free Ride', 'boost jump', 'Boost up a ramp to jump.'],
@@ -23,17 +25,20 @@ function modeOf(g: Game): Mode {
 }
 
 function count(mode: Mode, value: number) {
+  if (mode === 'gp') return value + (value === 1 ? ' rider beaten' : ' riders beaten')
   return value + ' ' + labels[mode][1] + (value === 1 ? '' : 's')
 }
 
 function goal(mode: Mode, best: number) {
   if (!best) return labels[mode][2]
   const steps =
-    mode === 'death' || mode === 'parkour'
-      ? [1, 3, 5, 7]
-      : mode === 'race'
-        ? [SECTORS / 2, SECTORS, SECTORS * 2, FINISH]
-        : [2, mode === 'ctf' ? TARGET : 3]
+    mode === 'gp'
+      ? [3, 5, 7]
+      : mode === 'death' || mode === 'parkour'
+        ? [1, 3, 5, 7]
+        : mode === 'race'
+          ? [SECTORS / 2, SECTORS, SECTORS * 2, FINISH]
+          : [2, mode === 'ctf' ? TARGET : 3]
   const next = steps.find((n) => n > best)
   if (!next) return 'Goal complete'
   return 'Try for ' + count(mode, next) + (mode === 'practice' ? ' in one ride' : ' in one match')
@@ -93,6 +98,7 @@ export class RiderGoals {
     const o = g.objective
     if (g.practice) return this.jumps
     if (o?.kind === 'blade') return g.stats[id].kos
+    if (o?.kind === 'gp') return g.bikes.length - 1 - gpOrder(g, o).indexOf(id)
     if (o) return o.kind === 'ctf' ? o.captures[id] : o.passed[id]
     return g.sumo ? (g.stats[id].domes ?? 0) : g.stats[id].kos
   }

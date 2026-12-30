@@ -30,8 +30,9 @@ export function validMessage(m: Record<string, unknown>, hosted: boolean) {
   if (m.threeLives !== undefined && typeof m.threeLives !== 'boolean') return false
   if (m.teams !== undefined && !counter(m.teams)) return false
   if (m.team !== undefined && (!counter(m.team) || m.team >= 8)) return false
-  if (m.type === 'key' || m.keys !== undefined) if (!counter(m.keys) || m.keys > 31) return false
+  if (m.type === 'key' || m.keys !== undefined) if (!counter(m.keys) || m.keys > 63) return false
   if (m.boost !== undefined && !counter(m.boost)) return false
+  if (m.gp !== undefined && !counter(m.gp)) return false
   if (m.type === 'poll' && (m.keys === undefined) !== (m.boost === undefined)) return false
   if (hosted && lobbyActions.has(m.type))
     if (typeof m.action !== 'string' || !m.action.length || m.action.length > 48) return false

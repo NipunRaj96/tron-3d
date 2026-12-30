@@ -1,27 +1,55 @@
 import type { Game } from './sim'
-import { BLADE_FINISH, bulkheads, EDGE, LIMIT_X, LIMIT_Z, shields, START_X, RAMP_END } from './blade'
+import {
+  BLADE_FINISH,
+  DECK_END,
+  DECK_START,
+  EDGE,
+  LIMIT_X,
+  LIMIT_Z,
+  RAMP,
+  ramps,
+  SHELTER,
+  shelters,
+} from './blade'
+import { gpTrack, HALF } from './gp'
 import { parkourBounds, parkourGap, parkourObstacles, parkourObstacleZ, parkourJumps } from './parkour'
 export function routeRadar(ctx: CanvasRenderingContext2D, g: Game, center: number) {
   const o = g.objective
+  if (o?.kind === 'gp') {
+    const t = gpTrack(g.mapId)
+    const path = (color: string, width: number) => {
+      ctx.strokeStyle = color
+      ctx.lineWidth = width
+      ctx.lineJoin = 'round'
+      ctx.beginPath()
+      for (let i = 0; i < t.n; i += 2) ctx.lineTo(t.x[i], t.z[i])
+      ctx.closePath()
+      ctx.stroke()
+    }
+    path('#9fe1ff', HALF * 2 + 4)
+    path('#16293d', HALF * 2)
+    ctx.fillStyle = '#ffffff'
+    ctx.save()
+    ctx.translate(t.x[0], t.z[0])
+    ctx.rotate(Math.atan2(t.tz[0], t.tx[0]))
+    ctx.fillRect(-2, -HALF, 4, HALF * 2)
+    ctx.restore()
+    return
+  }
   if (o?.kind === 'blade') {
     ctx.lineWidth = 2
     ctx.strokeStyle = '#56baff'
     ctx.strokeRect(-LIMIT_X, -LIMIT_Z, 2 * LIMIT_X, 2 * LIMIT_Z)
     ctx.fillStyle = '#9e476d88'
-    ctx.fillRect(START_X - 12, -EDGE, RAMP_END - START_X + 12, EDGE * 2)
-    ctx.fillStyle = '#ffc854'
-    for (const { x, lo, hi } of bulkheads) ctx.fillRect(x - 2, lo, 4, hi - lo)
+    ctx.fillRect(DECK_START, -EDGE, DECK_END - DECK_START, EDGE * 2)
     ctx.fillStyle = '#7bdbff'
-    for (const x of shields) for (const sign of [-1, 1]) ctx.fillRect(x - 12, sign * EDGE - 1, 24, 2)
+    for (const x of shelters)
+      for (const sign of [-1, 1]) ctx.fillRect(x - SHELTER, sign * EDGE - 1, SHELTER * 2, 2)
+    ctx.fillStyle = '#ffc85499'
+    for (const { x, side } of ramps)
+      ctx.fillRect(x - RAMP.half, side > 0 ? RAMP.lip : -RAMP.foot, RAMP.half * 2, RAMP.foot - RAMP.lip)
     ctx.fillStyle = '#6bffc3'
     ctx.fillRect(BLADE_FINISH - 2, -EDGE, 4, EDGE * 2)
-    for (const beam of o.beams) {
-      ctx.strokeStyle = beam.fire > g.tick ? '#ff981f' : '#ffffff'
-      ctx.beginPath()
-      ctx.moveTo(beam.x, beam.z)
-      ctx.lineTo(beam.tx, beam.tz)
-      ctx.stroke()
-    }
     return
   }
   ctx.fillStyle = '#bce8ff40'

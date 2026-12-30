@@ -79,6 +79,21 @@ body.touch #pause {
     inset 0 0 0 1.5px #ffbc39aa,
     0 4px 12px #0004;
 }
+/* Fire appears only while the rider holds the missiles. */
+#touchControls .touchDrive .tapFire {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + var(--touch-gap));
+  right: calc(var(--pedal) * 1.55 + var(--touch-gap));
+  flex-direction: row;
+  height: max(44px, var(--pedal) * 0.72);
+  width: calc(var(--pedal) * 1.4);
+  color: #fff;
+  background: #d3202f;
+}
+body.armed #touchControls .touchDrive .tapFire {
+  display: flex;
+}
 #touchControls .tapBoost svg {
   width: 26px;
   height: 25px;

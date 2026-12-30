@@ -1,3 +1,4 @@
+import { isRunner } from './blade.ts'
 import { Game, Key, SPAWN } from './sim.ts'
 
 export const rideSteps = [
@@ -99,9 +100,9 @@ export function crashTip(g: Game, player: number) {
     if (event.owner === -3) return 'You stayed parked too long. Keep rolling.'
     if (event.owner === player) return 'You crossed your trail. Tap to turn wider.'
     if (event.owner >= 0 && g.objective?.kind === 'blade')
-      return b.team
-        ? 'A laser hit you. Brake, boost or swerve when you see LASER LOCK.'
-        : 'A guided blade hit you. Keep moving and use the platform as cover.'
+      return isRunner(b, g.objective)
+        ? 'You hit a light wall. Watch the ramps and brake until it fades.'
+        : 'A missile hit you. Swerve out of its aim before the lock completes.'
     if (event.owner >= 0) return 'You hit a rival’s trail. Dodge solid lines.'
   }
   return ''

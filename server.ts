@@ -1,4 +1,5 @@
 import { matchMap, type MapId } from './src/maps.ts'
+import { fieldSize, gpLocked } from './src/gp.ts'
 import { assignName, lineup } from './src/riders.ts'
 import type { Format } from './src/objectives.ts'
 import { createServer } from 'node:http'
@@ -140,7 +141,7 @@ function startFrame(r: Room, p: Member) {
   send(p.ws, {
     type: 'start',
     id: p.id,
-    count: r.count,
+    count: fieldSize(r.count, r.format),
     threeLives: r.threeLives,
     mapId: r.mapId,
     format: r.format,
@@ -179,10 +180,18 @@ function lobby(r: Room) {
   roster(r)
   const { players } = r
   if ((players.length === r.count || r.fill) && players.every((p) => p.ready)) {
-    const g = (r.game = new Game(r.count, false, r.threeLives, r.teams, undefined, r.format, r.mapId))
+    const g = (r.game = new Game(
+      fieldSize(r.count, r.format),
+      false,
+      r.threeLives,
+      r.teams,
+      undefined,
+      r.format,
+      r.mapId,
+    ))
     for (const b of g.bikes) b.bot = !players.some((p) => p.id === b.id)
     r.from = 0
-    r.names = lineup(r.count, r.players)
+    r.names = lineup(fieldSize(r.count, r.format), r.players)
     for (const p of r.players) startFrame(r, p)
   }
 }
@@ -261,7 +270,7 @@ wss.on('connection', (ws) => {
       }
       room.touched = Date.now()
       if (m.type === 'key' && Number.isInteger(m.keys)) {
-        me.keys = m.keys & 31
+        me.keys = m.keys & 63
         if (me.keys & 16) me.boost = true
         return
       }
@@ -335,6 +344,10 @@ wss.on('connection', (ws) => {
         send(ws, { type: 'error', message: 'Room unavailable or full.' })
         return
       }
+      if (gpLocked(r.mapId, m.gp)) {
+        send(ws, { type: 'error', message: gpLocked(r.mapId, m.gp) })
+        return
+      }
       room = r
     } else if (m.type === 'queue' || m.type === 'create') {
       const teams = m.teams ?? 0
@@ -350,11 +363,16 @@ wss.on('connection', (ws) => {
           format !== 'ctf' &&
           format !== 'death' &&
           format !== 'blade' &&
+          format !== 'gp' &&
           format !== 'parkour') ||
           teams !== 0 ||
           m.threeLives === true)
       ) {
         send(ws, { type: 'error', message: 'Invalid game format.' })
+        return
+      }
+      if (gpLocked(mapId, m.gp)) {
+        send(ws, { type: 'error', message: gpLocked(mapId, m.gp) })
         return
       }
       if (teams !== 0 ? !validTeams(m.count, teams) : ![2, 4, 8].includes(m.count)) {

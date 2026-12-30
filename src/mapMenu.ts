@@ -1,4 +1,5 @@
 import { maps, type MapId } from './maps.ts'
+import { gpLocked, gpTrack, isGp } from './gp.ts'
 import { arenaFor } from './arena.ts'
 import { sumoBumpers } from './sumo.ts'
 import { bounds, gateCenter, gateHalf, gates, jumpX, landingX, pillars } from './death.ts'
@@ -15,11 +16,32 @@ const colors: Record<MapId, string> = {
   undertow: '#52ffd2',
   switchyard: '#ffd064',
   circuit: '#aafa88',
+  redline: '#ff7a52',
+  seabreak: '#4fd6ff',
+  northlight: '#7dffb0',
+  sunhill: '#ffd35c',
+  starfall: '#9cc2ff',
+  plunge: '#d08bff',
 }
 function diagram(key: MapId) {
   const tint = colors[key]
   let shapes = ''
-  if (key === 'bastion') {
+  if (isGp(key)) {
+    const t = gpTrack(key),
+      points = Array.from({ length: Math.ceil(t.n / 5) }, (_, i) => [t.x[i * 5], t.z[i * 5]])
+    const [xs, zs] = [0, 1].map((k) => points.map((p) => p[k]))
+    const left = Math.min(...xs),
+      top = Math.min(...zs),
+      wide = Math.max(...xs) - left,
+      tall = Math.max(...zs) - top,
+      scale = 300 / Math.max(wide, tall)
+    const path = points
+      .map(
+        ([x, z]) => Math.round((x - left - wide / 2) * scale) + ' ' + Math.round((z - top - tall / 2) * scale),
+      )
+      .join('L')
+    shapes = '<path fill="none" stroke-width="15" stroke-linejoin="round" d="M' + path + 'Z"/>'
+  } else if (key === 'bastion') {
     shapes =
       '<path d="M-144-88H144V88H-144Z" fill="none" stroke-width="13"/><path d="M-90-90v80M0 90V10M90-90v80" stroke-width="22"/><path stroke="#7ce4ff" stroke-width="12" d="M-118 48H109"/>'
   } else if (key === 'skyrail' || key === 'magma') {
@@ -65,25 +87,28 @@ function diagram(key: MapId) {
     '</svg>'
   )
 }
-export function mapMenu(current: MapId, order: readonly MapId[]) {
+export function mapMenu(current: MapId, order: readonly MapId[], level = 0) {
   return (
     '<div class="tracks">' +
     order
       .map((key) => {
-        const [title, hint] = maps[key]
+        const [title, hint] = maps[key],
+          locked = gpLocked(key, level)
         return (
           '<button id="map-' +
           key +
           '" aria-pressed="' +
           (key === current) +
-          '">' +
+          '"' +
+          (locked ? ' disabled' : '') +
+          '>' +
           diagram(key) +
           '<span><b>' +
           title +
           '</b>' +
-          (key === current ? '<em>Selected</em>' : '') +
+          (key === current ? '<em>Selected</em>' : locked ? '<em>Locked</em>' : '') +
           '<small>' +
-          hint +
+          (locked ? locked.replace(/^.*?for you\. /, '') : hint) +
           '</small></span></button>'
         )
       })

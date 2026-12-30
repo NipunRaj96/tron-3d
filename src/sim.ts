@@ -1,4 +1,5 @@
-import { bladeStep } from './blade.ts'
+import { gpStep } from './gp.ts'
+import { bladeStep, bladeState, ROUNDS } from './blade.ts'
 import { parkourMove, parkourBlocked, parkourInput } from './parkour.ts'
 import { deathInput, deathMove, deathBlocked, deathStep } from './death.ts'
 import { chooseCrossing, launchPad, postRisks, strikesPost } from './arena.ts'
@@ -35,7 +36,7 @@ export const FLOOR = 165,
   HEIGHT = 1.52
 const up = new V(0, 1, 0)
 export const clamp = (n: number, a = 0, b = 1) => Math.max(a, Math.min(b, n))
-export const Key = { gas: 1, brake: 2, left: 4, right: 8, boost: 16 }
+export const Key = { gas: 1, brake: 2, left: 4, right: 8, boost: 16, fire: 32 }
 
 // A wide ramp along X and steeper cutbacks along Z share a single smooth profile.
 // Both the mesh and contact solver sample this function.
@@ -434,11 +435,16 @@ const probes = [16, 24, 32, 40, 48, 56, 64, 70].map((speed) => {
   )
 })
 const risks = new Float32Array(options.length)
+// Four tactics a rider can learn to read. Each bot draws one per round.
+// 0 hunts, 1 traps exits, 2 guards a partner, 3 feints to draw out a boost.
 function ai(b: Bike, bikes: Bike[], tick: number, round: number, skill: number, mapId: MapId) {
   if (b.air) return 0
+  const role = (b.id * 3 + round * 5) % 4
+  const partner = role === 2 ? bikes.find((o) => o.alive && o !== b && o.team === b.team) : undefined
+  const from = partner && partner.p.distanceToSquared(b.p) < 90 ** 2 ? partner : b
   const enemy = bikes
     .filter((o) => o.alive && o.team !== b.team)
-    .sort((a, c) => a.p.distanceToSquared(b.p) - c.p.distanceToSquared(b.p))[0]
+    .sort((a, c) => a.p.distanceToSquared(from.p) - c.p.distanceToSquared(from.p))[0]
   if (!enemy) return 0
   side.crossVectors(b.d, b.n)
   const range = b.p.distanceTo(enemy.p)
@@ -462,6 +468,17 @@ function ai(b: Bike, bikes: Bike[], tick: number, round: number, skill: number, 
       .sub(b.p)
     if (aim.dot(b.d) < 0 && tick % 300 < 36) aim.copy(b.d)
   }
+  if (skill > 0 && tick > 200) {
+    // Lean on the exit rather than the bike, a beat before it gets there.
+    if (role === 1 && range > 14 && range < 60)
+      aim
+        .copy(enemy.p)
+        .addScaledVector(enemy.d, 12 + range * 0.7)
+        .sub(b.p)
+    // Close in, peel off, then come back across.
+    if (role === 3 && range > 16 && range < 46 && (tick + b.id * 61) % 260 < 45)
+      aim.copy(b.d).addScaledVector(side, (b.id + round) % 2 ? 0.8 : -0.8)
+  }
   // If an opponent holds a long banked line, ride a shorter chord and
   // meet them at the exit. Following the tail at equal speed can last forever.
   const radius = Math.hypot(enemy.p.x, enemy.p.z)
@@ -480,8 +497,14 @@ function ai(b: Bike, bikes: Bike[], tick: number, round: number, skill: number, 
   const chase = tick > 1800 && enemy.speed > 43
   return steer(b, bikes, tick, skill, mapId, false, false, false, range, chase)
 }
+// Ride towards a point on flat ground, around any lethal light on the way.
+export function steerTo(b: Bike, bikes: Bike[], tick: number, skill: number, to: V) {
+  side.crossVectors(b.d, b.n)
+  aim.subVectors(to, b.p)
+  return steer(b, bikes, tick, skill, 'helix')
+}
 function objectiveAI(b: Bike, g: Game, o: Objective) {
-  if (o.kind === 'blade') return 0
+  if (o.kind === 'blade' || o.kind === 'gp') return 0
   if (o.kind === 'parkour') return parkourInput(b, g)
   if (o.kind === 'death') return deathInput(b, g)
   if (b.air) return 0
@@ -670,6 +693,7 @@ export class Game {
         this.objective.flip = !!(seed & 1)
         this.objective.plan = (seed >>> 1) % 4
       }
+      if (this.objective.kind === 'blade') this.objective.runners = seed & 1
     }
     if (teams) {
       if (!validTeams(count, teams)) throw Error('Invalid team size')
@@ -704,14 +728,20 @@ export class Game {
     }
     if (this.status === 'end') {
       if (--this.timer <= 0) {
-        if (this.objective || this.sumo || this.threeLives || this.score.includes(3)) {
+        const hunt = this.objective?.kind === 'blade' ? this.objective : undefined
+        const more = hunt && hunt.round < ROUNDS - 1
+        if (!more && (this.objective || this.sumo || this.threeLives || this.score.includes(3))) {
+          if (hunt) this.winner = this.score[0] === this.score[1] ? -1 : Number(this.score[1] > this.score[0])
           this.status = 'over'
           return
         }
+        // Teams trade places every round of Blade Run.
+        if (hunt) this.objective = bladeState(1 - hunt.runners, hunt.round + 1)
         this.bikes = this.bikes.map((o, i) => {
           const b = new Bike(i, this.bikes.length)
           this.alignSolo(b, this.bikes.length)
           b.bot = o.bot
+          if (this.objective) grid(b, this.bikes.length, this.objective, this.mapId)
           return b
         })
         this.crashes = []
@@ -727,6 +757,7 @@ export class Game {
     while (this.crashes[0] && this.elapsed - this.crashes[0].at >= 210) this.crashes.shift()
     if (this.sumo) return sumoStep(this, this.sumo)
     if (this.objective?.kind === 'blade') return bladeStep(this, this.objective)
+    if (this.objective?.kind === 'gp') return gpStep(this, this.objective)
     const o = this.objective,
       circuit = o?.kind === 'race'
     // The grid rolls out without ribbons. Rails, barriers and bike contact stay live.
@@ -751,7 +782,14 @@ export class Game {
       if (b.bot && (this.tick === 1 || this.tick % reaction === (b.id * 2) % reaction))
         b.keys = o
           ? objectiveAI(b, this, o)
-          : ai(b, this.bikes, this.tick, this.score[0] + this.score[1] + (this.seed % 97), this.skill, this.mapId)
+          : ai(
+              b,
+              this.bikes,
+              this.tick,
+              this.score[0] + this.score[1] + (this.seed % 97),
+              this.skill,
+              this.mapId,
+            )
       if (o?.kind === 'death') deathMove(b, b.keys)
       else if (o?.kind === 'parkour') parkourMove(b, b.keys, this.mapId)
       else move(b, b.keys, circuit, this.mapId)

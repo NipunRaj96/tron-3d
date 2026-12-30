@@ -3,7 +3,9 @@ import { localStorage } from './preferences'
 import { bladeScene } from './bladeScene'
 import { parkourScene } from './parkourScene'
 import { parkourGap, parkourLevel } from './parkour'
-import { railHeight, EDGE, START_X, RAMP_END } from './blade'
+import { gpScene } from './gpScene'
+import { gpTrack, locate } from './gp'
+import { DECK, ground, isRunner, onDeck } from './blade'
 import { velocity } from './velocity'
 import { deathScene } from './deathScene'
 import { level, rampGap } from './death'
@@ -460,6 +462,7 @@ export class View {
   stadium = new T.Scene()
   uniforms = bowl(this.stadium)
   drawBlade = bladeScene(this.scene, this.uniforms.night)
+  drawGp = gpScene(this.scene, this.uniforms.night)
   drawParkour = parkourScene(this.scene, this.uniforms.night)
   drawVelocity = velocity(this.scene)
   drawDeath = deathScene(this.scene, this.uniforms.night)
@@ -591,8 +594,10 @@ export class View {
       this.particles.update(2)
     }
     const parkour = game.objective?.kind === 'parkour',
-      blade = game.objective?.kind === 'blade'
-    const death = game.objective?.kind === 'death' || blade || parkour
+      hunt = game.objective?.kind === 'blade' ? game.objective : undefined,
+      gp = game.objective?.kind === 'gp'
+    const blade = !!hunt
+    const death = game.objective?.kind === 'death' || blade || parkour || gp
     this.stadium.visible = !death
     if (!death) {
       this.uniforms.setMap(game.mapId)
@@ -629,6 +634,7 @@ export class View {
     this.drawSumo(game)
     this.drawDeath(game, rider)
     this.drawBlade(game, rider)
+    this.drawGp(game, rider)
     this.drawParkour(game, rider)
     this.drawVelocity(
       !this.steady && rider.alive && game.status === 'race' ? rideSpeed(rider, !!game.sumo) : 0,
@@ -664,7 +670,9 @@ export class View {
     }
     game.bikes.forEach((b, i) => {
       const { root, bike, shadow, trail, marker, boost, distant } = this.bikes[i]
-      marker.visible = b.team === rider.team && rider !== b
+      // Defenders ride below the runners and have to time a jump they cannot see.
+      const above = hunt && !isRunner(rider, hunt) && isRunner(b, hunt) && onDeck(b)
+      marker.visible = b.alive && (above || (b.team === rider.team && rider !== b))
       if (marker.visible) marker.scale.setScalar(clamp(rider.p.distanceTo(b.p) * 0.07, 1, 12))
       // At long range keep a small, team-coloured light visible on the horizon.
       const distance = rider.p.distanceTo(b.p)
@@ -686,9 +694,12 @@ export class View {
       trail.visible = true
       trail.material =
         ribbons[
-          b.team + (game.lesson || (!game.sumo && b.team === rider.team && b !== rider) ? teamLights.length : 0)
+          b.team +
+            (game.lesson || (hunt ? isRunner(b, hunt) : !game.sumo && b.team === rider.team && b !== rider)
+              ? teamLights.length
+              : 0)
         ]
-      updateRibbon(trail.geometry, b, game.tick, !!game.sumo || blade)
+      updateRibbon(trail.geometry, b, game.tick, !!game.sumo || (!!hunt && isRunner(b, hunt)))
       root.position.copy(b.p)
       right.crossVectors(b.d, b.n).normalize()
       this.target.setFromRotationMatrix(m.makeBasis(b.d, b.n, right))
@@ -766,9 +777,15 @@ export class View {
           if (!parkourGap(c.position.x, c.position.z, game.mapId))
             c.position.y = Math.max(c.position.y, parkourLevel(c.position.x, c.position.z, game.mapId) + 1.45)
         } else if (blade) {
-          if (Math.abs(c.position.z) < EDGE && c.position.x > START_X - 12 && c.position.x < RAMP_END)
-            c.position.y = Math.max(c.position.y, railHeight(c.position.x) + 1.48)
-          else c.position.y = Math.max(c.position.y, 1.3)
+          // Under the bridge the camera stays under it too.
+          if (b.p.y > DECK - 1 || Math.abs(c.position.z) > 12)
+            c.position.y = Math.max(c.position.y, ground(c.position.x, c.position.z, b.p.y) + 1.48)
+          else c.position.y = clamp(c.position.y, 1.3, DECK - 1.8)
+        } else if (gp) {
+          c.position.y = Math.max(
+            c.position.y,
+            locate(gpTrack(game.mapId), c.position.x, c.position.z).y + 1.45,
+          )
         } else if (death) {
           if (!rampGap(c.position.x, c.position.z))
             c.position.y = Math.max(c.position.y, level(c.position.x, c.position.z) + 1.5)

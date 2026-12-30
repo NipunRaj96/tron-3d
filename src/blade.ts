@@ -34,7 +34,7 @@ export type Hunt = {
 }
 export const ROUNDS = 6,
   BLADE_TIME = 75 * 60,
-  HUNT_TIME = 60 * 60,
+  HUNT_TIME = 45 * 60,
   LOCK_TIME = 120,
   MISSILE_SPEED = 1.75,
   FIRE = 32
@@ -47,13 +47,16 @@ export const DECK = 8,
   DECK_END = BLADE_FINISH + 34,
   LIMIT_X = 560,
   LIMIT_Z = 120
-export const SHELTER = 20,
-  SHELTER_SPEED = 21
-// Runners cannot simply sprint across. 144 km/h, or 180 for the length of a boost.
-export const BRIDGE_SPEED = 40,
-  BRIDGE_BOOST = 50
+export const SHELTER = 20
+// 80 km/h for a runner and 120 for a defender. A runner who has crossed hunts at
+// the defenders' pace. Boost adds a quarter for as long as it lasts.
+export const RUNNER_SPEED = 80 / 3.6,
+  DEFENDER_SPEED = 120 / 3.6,
+  BOOST = 1.25
 export const shelters = [-258, -86, 86, 258]
-export const RAMP = { half: 9, lip: 14, foot: 46, height: 9.4 }
+// Short, and level with the bridge at the top. A jump skims the deck, so its
+// light lies on the runners' platform rather than above it.
+export const RAMP = { half: 9, lip: 11, foot: 30, height: 8.2 }
 export const ramps = [-345, -172, 0, 172, 345].flatMap((x) => [
   { x: x - 27, side: 1 },
   { x: x + 27, side: -1 },
@@ -84,6 +87,8 @@ export function copyBlade(o: Hunt): Hunt {
 export const isRunner = (b: Bike, o: Hunt) => b.team === o.runners
 export const lockTime = (b: Bike, g: Game, o: Hunt) =>
   (o.targets[b.id] ?? -1) < 0 ? 0 : g.tick - o.since[b.id]
+export const topSpeed = (b: Bike, o: Hunt) =>
+  (isRunner(b, o) && !o.done.includes(b.id) ? RUNNER_SPEED : DEFENDER_SPEED) * (b.boost ? BOOST : 1)
 export const onDeck = (b: Bike) => b.p.y > DECK - 1 && Math.abs(b.p.z) <= EDGE && b.p.x < DECK_END
 export function bladeStart(b: Bike, count: number, o: Hunt) {
   const lane = Math.floor(b.id / 2)
@@ -123,14 +128,16 @@ export function bladeMove(b: Bike, keys: number, o: Hunt) {
     y = p.y
   if (b.air) {
     b.old.copy(p)
-    const steer = Number(!!(keys & 8)) - Number(!!(keys & 4))
+    const over = Math.abs(p.z) < RAMP.lip && y > DECK - 1
+    // No steering across the bridge, so nobody can ride along it.
+    const steer = over && !isRunner(b, o) ? 0 : Number(!!(keys & 8)) - Number(!!(keys & 4))
     b.turn += (steer - b.turn) * 0.2
     if (b.cooldown) b.cooldown--
     if (b.boost) b.boost--
     if (b.impact) b.impact--
     b.slip = 0
     b.push.set(0, 0, 0)
-    const turn = b.turn * 0.02,
+    const turn = over && !isRunner(b, o) ? 0 : b.turn * 0.02,
       { x, z } = b.v
     b.v.x = x * Math.cos(turn) - z * Math.sin(turn)
     b.v.z = z * Math.cos(turn) + x * Math.sin(turn)
@@ -148,10 +155,7 @@ export function bladeMove(b: Bike, keys: number, o: Hunt) {
   ] as const)
     if (Math.abs(p[ax]) > limit) kick(b, ax, -Math.sign(p[ax]))
   if (p.x < DECK_START + 1 && y > DECK - 1 && Math.abs(p.z) <= EDGE) kick(b, 'x', 1)
-  if (!b.air && y > DECK - 1 && isRunner(b, o) && !o.done.includes(b.id)) {
-    const cap = b.boost ? BRIDGE_BOOST : BRIDGE_SPEED
-    if (b.speed > cap) b.speed = Math.max(cap, b.speed - 1.5)
-  }
+  if (!b.air) b.speed = Math.max(Math.min(b.speed, topSpeed(b, o)), b.speed - 1.5)
   // Force fields. A runner can ride through a shelter but not fall out of its
   // sides. Defenders cannot enter at all.
   if (p.y > DECK - 1 && p.y < DECK + 7) {
@@ -159,8 +163,6 @@ export function bladeMove(b: Bike, keys: number, o: Hunt) {
     const within = Math.abs(p.z) < EDGE - 0.8,
       was = Math.abs(b.old.z) < EDGE - 0.8
     if (post !== undefined) {
-      // Safe, but slow. The field drags on a bike, which lets defenders catch up.
-      if (within && !b.air && b.speed > SHELTER_SPEED) b.speed = Math.max(SHELTER_SPEED, b.speed - 2.2)
       if (within !== was && Math.abs(b.old.x - post) < SHELTER) kick(b, 'z', Math.sign(p.z) * (was ? -1 : 1))
       else if (within && !isRunner(b, o)) kick(b, 'x', Math.sign(p.x - post))
     }
@@ -170,6 +172,13 @@ export function bladeMove(b: Bike, keys: number, o: Hunt) {
     b.d.set(b.v.x, b.v.y * 0.55, b.v.z).normalize()
     b.n.set(0, 1, 0).projectOnPlane(b.d).normalize()
     if (p.y > h) return
+    if (h === DECK && !isRunner(b, o)) {
+      // Skim over the deck and off the far side, at any speed.
+      p.y = DECK
+      b.v.y = 0
+      b.v.z = (Math.sign(b.v.z) || 1) * Math.max(14, Math.abs(b.v.z))
+      return
+    }
     if (h - b.old.y > 1.3) {
       const r = rampAt(p.x, p.z)!
       kick(b, Math.abs(b.old.x - r.x) < RAMP.half ? 'z' : 'x', Math.sign(b.old.x - r.x) || 1)
@@ -199,7 +208,7 @@ export function bladeMove(b: Bike, keys: number, o: Hunt) {
     b.v
       .copy(b.d)
       .multiplyScalar(b.speed)
-      .setY(launch ? 9.5 : 0)
+      .setY(launch ? 2.5 : 0)
     return
   }
   p.y = h
@@ -239,7 +248,7 @@ export function bestRamp(g: Game, b: Bike, o: Hunt) {
   const mates = g.bikes.filter((r) => r.alive && !isRunner(r, o))
   // Spread out over the runners, so that one light wall does not cover them all.
   const prey = lead[mates.indexOf(b) % lead.length] ?? lead[0]
-  const pace = Math.max(30, prey.speed)
+  const pace = Math.max(16, prey.speed)
   const due = (r: (typeof ramps)[number]) => (r.x - 14 - prey.p.x) / pace
   let best = -1,
     cost = Infinity
@@ -250,7 +259,9 @@ export function bestRamp(g: Game, b: Bike, o: Hunt) {
       const far = Math.abs(r.x - b.p.x)
       // Riding there, turning in and climbing. Turning round first takes longer.
       const ride =
-        Math.hypot(far, r.side * 66 - b.p.z) / 54 + 2 + (b.d.x * (r.x - b.p.x) < 0 && far > 20 ? 1.2 : 0)
+        Math.hypot(far, r.side * (RAMP.foot + 20) - b.p.z) / 31 +
+        2 +
+        (b.d.x * (r.x - b.p.x) < 0 && far > 20 ? 1.2 : 0)
       const spare = due(r) - ride
       const taken = mates.some((m) => m !== b && o.plans[m.id] === i)
       const value = (spare < 0 ? 4 - spare * 3 : spare) + (taken ? 2.5 : 0)
@@ -275,9 +286,9 @@ function climb(b: Bike, r: (typeof ramps)[number], speed: number) {
   if (lined) return to(b, r.x, r.side * (RAMP.lip - 30), speed)
   // Swing wide first, so the run-up is straight.
   const far = Math.abs(b.p.x - r.x)
-  if (out < 54 || far > 17)
-    return to(b, r.x + Math.sign(b.p.x - r.x) * 9, r.side * 66, Math.sqrt(784 + 76 * Math.max(0, far - 18)))
-  return to(b, r.x, r.side * 46, 28)
+  if (out < RAMP.foot + 9 || far > 15)
+    return to(b, r.x + Math.sign(b.p.x - r.x) * 8, r.side * (RAMP.foot + 20), far > 24 ? 40 : 24)
+  return to(b, r.x, r.side * RAMP.foot, 22)
 }
 // A steady value from 0 to 1 per rider, round and match, so bots vary.
 const quirk = (g: Game, b: Bike, o: Hunt) => ((g.seed % 1009) * 0.61803 + b.id * 0.37 + o.round * 0.731) % 1
@@ -312,16 +323,16 @@ function pilot(g: Game, b: Bike, o: Hunt) {
       return to(b, 150 + Math.cos(turn) * 150, Math.sin(turn) * 85, 45)
     }
     const out = b.p.z * plan.ramp.side - RAMP.lip
-    // Time the jump to land in front of the runner, better with skill. Creep at
-    // the foot of the run-up, then go flat out when only the ride is left.
+    // Time the jump to land in front of the runner, better with skill. Creep up
+    // the ramp, then go flat out when only the ride is left.
     const wait = plan.eta + 0.25 + (nerve - 0.4) * [0.7, 0.45, 0.25][skill]
     const ride = (Math.sqrt(b.speed * b.speed + 48 * Math.max(0, out)) - b.speed) / 24 + 0.35
-    const speed = out > 34 && wait > ride ? 9 : 66
+    const speed = out > 4 && wait > ride ? 7 : 40
     return climb(b, plan.ramp, speed)
   }
   if (onDeck(b) && !o.done.includes(b.id)) {
     const lane = ((b.id >> 1) - 1.5) * 3.2 + (nerve - 0.5) * 5
-    const ride = to(b, b.p.x + 26, lane, 33 + skill * 3 + nerve * 4)
+    const ride = to(b, b.p.x + 26, lane, 24)
     const stop = (b.speed * b.speed) / 86 + 5
     const reach = stop + b.speed * [0.12, 0.2, 0.28][skill]
     for (const r of rivals) {
@@ -334,6 +345,8 @@ function pilot(g: Game, b: Bike, o: Hunt) {
             ahead < reach &&
             q.p.y > DECK - 0.5 &&
             Math.abs(q.p.z) < EDGE &&
+            // It takes a moment to see new light and grab the brake.
+            tick - q.t > [36, 30, 25][skill] &&
             LIFE - (tick - q.t) > (ahead / Math.max(8, b.speed)) * 60
           )
         })
@@ -341,7 +354,7 @@ function pilot(g: Game, b: Bike, o: Hunt) {
         return (ride & 12) | 2
       // A defender about to jump. Hold back if there is still room to stop.
       const jump = ramps.find((q) => Math.abs(r.p.x - q.x) < RAMP.half && r.p.z * q.side > 0)
-      if (!r.alive || !jump || r.d.z * jump.side > -0.6 || r.speed < 22) continue
+      if (!r.alive || !jump || r.d.z * jump.side > -0.6 || r.speed < 14) continue
       const ahead = jump.x - b.p.x,
         due = (r.p.z * jump.side) / r.speed
       // Nobody reads every jump, not even an expert.

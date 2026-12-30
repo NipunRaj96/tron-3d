@@ -473,7 +473,7 @@ $('records')?.addEventListener('click', () => {
 })
 const rules: Record<keyof typeof events, string> = {
   blade:
-    'Six rounds, one life each. Teams swap roles every round. Runners race across the bridge. Defenders ride below and jump over it from the ramps, leaving a wall of light for four seconds. Four safe points shield a runner, but they slow you down. Every runner who gets across wins guided missiles: drop down, point your bike at a defender for two seconds, then press Space, F or click. Runners are limited to 144 km/h on the bridge, or 180 with a boost. Fall off early and you can ride a ramp back up.',
+    'Six rounds, one life each. Teams swap roles every round. Runners race across the bridge. Defenders ride below and jump over it from the ramps, leaving a wall of light for four seconds. Four safe points shield a runner. Every runner who gets across wins guided missiles: drop down, point your bike at a defender for two seconds, then press Space, F or click. Runners ride at 80 km/h and defenders at 120. A runner who has crossed also gets 120. Fall off early and you can ride a ramp back up.',
   gp: 'Eight bikes, no lethal trails. Finish in the top 3 to open the next track. Bots get quicker as you go. Brake in a straight line before the bend, then accelerate out of it. The gravel and the barrier only cost you speed. Every rider brings their own unlocked tracks to a room.',
   parkour:
     'Hold the throttle and aim for the centre of each landing. Use boost to clear long gaps. Line up the next platform before you launch.',
@@ -2442,7 +2442,7 @@ function objectiveHud(g: Game) {
         const lined = Math.abs(b.p.x - ramp.x) < RAMP.half && b.p.z * ramp.side > RAMP.lip
         dest = { x: ramp.x, z: ramp.side * (lined ? 0 : RAMP.foot + 6) }
         // On the run-up, say whether this jump would land in front of the runner.
-        const spare = plan.eta - (Math.abs(b.p.z) - RAMP.lip) / Math.max(24, b.speed)
+        const spare = plan.eta - (Math.abs(b.p.z) - RAMP.lip) / Math.max(16, b.speed)
         label =
           lined && b.d.z * ramp.side < -0.5
             ? spare > 1
@@ -2479,8 +2479,9 @@ function objectiveHud(g: Game) {
               q.p.y > DECK - 0.5 &&
               Math.abs(q.p.z) < EDGE &&
               q.p.x > b.p.x &&
-              q.p.x < b.p.x + 95 &&
-              g.tick - q.t < LIFE,
+              // Only warn about light that will still be there on arrival.
+              q.p.x < b.p.x + 45 &&
+              LIFE - (g.tick - q.t) > ((q.p.x - b.p.x) / Math.max(8, b.speed)) * 60,
           ),
       )
       attention = wall

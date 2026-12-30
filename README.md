@@ -87,8 +87,8 @@ Unlocked tracks are saved in the browser. Online and in friends rooms, every rid
 
 A match is six rounds with one life each. The first role is random and teams swap every round. Three rounds each is a tie.
 
-- **Runners** race across the bridge at up to 144 km/h, or 180 with a boost. Watch the ramps and brake for walls of light. Four safe points shield both sides, but their field slows you to 75 km/h. If you fall off, you can ride a ramp back up.
-- **Defenders** ride underneath. Jump over the bridge from a ramp to leave a wall of light across it for up to four seconds. Your light also stops runners on the lower level.
+- **Runners** race across the bridge at 80 km/h. Watch the ramps and brake for walls of light. Four safe points shield both sides. If you fall off, you can ride a ramp back up.
+- **Defenders** ride underneath at 120 km/h. A runner who has crossed gets the same speed. Jump over the bridge from a ramp to leave a wall of light across it for up to four seconds. Your light also stops runners on the lower level.
 - **Every runner who gets across** has unlimited guided missiles. Drop to the lower level, point the bike at a defender for two seconds to lock on, then press **Space** or **F**, click, or tap **Fire**. One missile takes out one bike.
 - Defenders win a round by stopping every runner or running out the clock. Teammates cannot hurt each other.
 

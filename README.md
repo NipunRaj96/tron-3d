@@ -87,9 +87,9 @@ Unlocked tracks are saved in the browser. Online and in friends rooms, every rid
 
 A match is six rounds with one life each. The first role is random and teams swap every round. Three rounds each is a tie.
 
-- **Runners** race across the bridge. Watch the ramps and brake for walls of light. Four safe points shield both sides, but their field slows you to 75 km/h. If you fall off, you can ride a ramp back up.
+- **Runners** race across the bridge at up to 144 km/h, or 180 with a boost. Watch the ramps and brake for walls of light. Four safe points shield both sides, but their field slows you to 75 km/h. If you fall off, you can ride a ramp back up.
 - **Defenders** ride underneath. Jump over the bridge from a ramp to leave a wall of light across it for up to four seconds. Your light also stops runners on the lower level.
-- **Every runner who gets across** has unlimited guided missiles. Drop to the lower level, point the bike at a defender for two seconds to lock on, then press **F** or tap **Fire**. One missile takes out one bike.
+- **Every runner who gets across** has unlimited guided missiles. Drop to the lower level, point the bike at a defender for two seconds to lock on, then press **Space** or **F**, click, or tap **Fire**. One missile takes out one bike.
 - Defenders win a round by stopping every runner or running out the clock. Teammates cannot hurt each other.
 
 ## Parkour
@@ -183,7 +183,7 @@ Use **Settings → Arena light** to switch between Dusk and Midnight. Choose **F
 | Q / E, Space | Hold to glance left, right or behind. |
 | Tab | Hold for knockouts, falls and top speeds. The bottom row shows match time and your wall and air time. |
 | R | When out of lives, follow the next surviving rider. |
-| F | Fire a missile in Blade Run. |
+| Space, F or click | Fire a missile in Blade Run. |
 | Enter | Once you are out of a local round, skip to its result. |
 | P | Toggle frame times, render width and online round-trip time. |
 | Esc | Pause a local match or open the menu in an online match. |

@@ -319,6 +319,10 @@ p {
   text-align: center;
   padding: 14px 23px;
 }
+/* Keep the prompt clear of the bike being aimed at. */
+body.armed #callout {
+  top: 24%;
+}
 #skip {
   position: absolute;
   top: calc(35% + 54px);

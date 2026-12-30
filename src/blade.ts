@@ -49,6 +49,9 @@ export const DECK = 8,
   LIMIT_Z = 120
 export const SHELTER = 20,
   SHELTER_SPEED = 21
+// Runners cannot simply sprint across. 144 km/h, or 180 for the length of a boost.
+export const BRIDGE_SPEED = 40,
+  BRIDGE_BOOST = 50
 export const shelters = [-258, -86, 86, 258]
 export const RAMP = { half: 9, lip: 14, foot: 46, height: 9.4 }
 export const ramps = [-345, -172, 0, 172, 345].flatMap((x) => [
@@ -145,6 +148,10 @@ export function bladeMove(b: Bike, keys: number, o: Hunt) {
   ] as const)
     if (Math.abs(p[ax]) > limit) kick(b, ax, -Math.sign(p[ax]))
   if (p.x < DECK_START + 1 && y > DECK - 1 && Math.abs(p.z) <= EDGE) kick(b, 'x', 1)
+  if (!b.air && y > DECK - 1 && isRunner(b, o) && !o.done.includes(b.id)) {
+    const cap = b.boost ? BRIDGE_BOOST : BRIDGE_SPEED
+    if (b.speed > cap) b.speed = Math.max(cap, b.speed - 1.5)
+  }
   // Force fields. A runner can ride through a shelter but not fall out of its
   // sides. Defenders cannot enter at all.
   if (p.y > DECK - 1 && p.y < DECK + 7) {
@@ -305,14 +312,16 @@ function pilot(g: Game, b: Bike, o: Hunt) {
       return to(b, 150 + Math.cos(turn) * 150, Math.sin(turn) * 85, 45)
     }
     const out = b.p.z * plan.ramp.side - RAMP.lip
-    // Time the jump to land in front of the runner, better with skill.
-    const wait = plan.eta + (nerve - 0.35) * [1, 0.6, 0.3][skill]
-    const speed = clamp(out / Math.max(0.3, wait), out > 40 ? 12 : 40, 66)
+    // Time the jump to land in front of the runner, better with skill. Creep at
+    // the foot of the run-up, then go flat out when only the ride is left.
+    const wait = plan.eta + 0.25 + (nerve - 0.4) * [0.7, 0.45, 0.25][skill]
+    const ride = (Math.sqrt(b.speed * b.speed + 48 * Math.max(0, out)) - b.speed) / 24 + 0.35
+    const speed = out > 34 && wait > ride ? 9 : 66
     return climb(b, plan.ramp, speed)
   }
   if (onDeck(b) && !o.done.includes(b.id)) {
     const lane = ((b.id >> 1) - 1.5) * 3.2 + (nerve - 0.5) * 5
-    const ride = to(b, b.p.x + 26, lane, 42 + skill * 5 + nerve * 8)
+    const ride = to(b, b.p.x + 26, lane, 33 + skill * 3 + nerve * 4)
     const stop = (b.speed * b.speed) / 86 + 5
     const reach = stop + b.speed * [0.12, 0.2, 0.28][skill]
     for (const r of rivals) {

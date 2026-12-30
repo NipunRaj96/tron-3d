@@ -473,7 +473,7 @@ $('records')?.addEventListener('click', () => {
 })
 const rules: Record<keyof typeof events, string> = {
   blade:
-    'Six rounds, one life each. Teams swap roles every round. Runners race across the bridge. Defenders ride below and jump over it from the ramps, leaving a wall of light for four seconds. Four safe points shield a runner, but they slow you down. Every runner who gets across wins guided missiles: drop down, point your bike at a defender for two seconds, then press F. Fall off early and you can ride a ramp back up.',
+    'Six rounds, one life each. Teams swap roles every round. Runners race across the bridge. Defenders ride below and jump over it from the ramps, leaving a wall of light for four seconds. Four safe points shield a runner, but they slow you down. Every runner who gets across wins guided missiles: drop down, point your bike at a defender for two seconds, then press Space, F or click. Runners are limited to 144 km/h on the bridge, or 180 with a boost. Fall off early and you can ride a ramp back up.',
   gp: 'Eight bikes, no lethal trails. Finish in the top 3 to open the next track. Bots get quicker as you go. Brake in a straight line before the bend, then accelerate out of it. The gravel and the barrier only cost you speed. Every rider brings their own unlocked tracks to a room.',
   parkour:
     'Hold the throttle and aim for the centre of each landing. Use boost to clear long gaps. Line up the next platform before you launch.',
@@ -533,7 +533,7 @@ const bindings = [
   ['Q / E', 'Glance left / right'],
   ['Space', 'Look behind'],
   ['Tab', 'Hold for standings'],
-  ['F', 'Fire a missile in Blade Run'],
+  ['Space, F or click', 'Fire a missile in Blade Run'],
   ['R', 'Switch spectator'],
   ['Enter', 'Skip to the result once you are out'],
   ['P', 'Performance stats'],
@@ -1046,7 +1046,9 @@ window.onkeydown = (e) => {
   }
   if (e.code === 'Space') {
     e.preventDefault()
-    view.rear = true
+    // With missiles, the big key fires instead of looking back.
+    if (armedNow()) rideInput.hold('Space', Key.fire)
+    else view.rear = true
   }
   if (e.code === 'KeyQ') view.glance = -1
   if (e.code === 'KeyE') view.glance = 1
@@ -1062,11 +1064,20 @@ window.onkeydown = (e) => {
     rideInput.hold(e.code, keyMap[e.code])
   }
 }
+const armedNow = () => document.body.classList.contains('armed')
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' || e.button || !game || panel.open || !armedNow()) return
+  if (!(e.target as HTMLElement).closest('button')) rideInput.hold('mouse', Key.fire)
+})
+window.addEventListener('pointerup', () => rideInput.hold('mouse', 0))
 window.onkeyup = (e) => {
   if (identity.open) return
   if (!view) return
   if (e.code === 'Tab') show('board', false)
-  if (e.code === 'Space') view.rear = false
+  if (e.code === 'Space') {
+    view.rear = false
+    rideInput.hold('Space', 0)
+  }
   if ((e.code === 'KeyQ' && view.glance < 0) || (e.code === 'KeyE' && view.glance > 0)) view.glance = 0
   if (keyMap[e.code]) rideInput.hold(e.code, 0)
 }
@@ -1478,33 +1489,37 @@ function instruments(g: Game) {
       : String(countdown)
     : race && (g.status === 'end' || race.done.includes(player))
       ? 'P' + (race.done.indexOf(player) + 1)
-      : hunt && g.status === 'end'
-        ? g.winner === b.team
-          ? 'ROUND WON'
-          : 'ROUND LOST'
-        : g.status === 'end'
-          ? g.practice
-            ? 'CRASHED'
-            : g.winner === -1
-              ? 'DRAW'
-              : g.winner === b.team
-                ? g.threeLives || g.sumo || g.objective
-                  ? 'VICTORY'
-                  : 'ROUND WON'
-                : g.threeLives || g.sumo || g.objective
-                  ? 'DEFEAT'
-                  : 'ROUND LOST'
-          : b.respawn
-            ? 'RESPAWN IN ' + Math.ceil(b.respawn / 60)
-            : !b.alive
-              ? g.sumo && view.following === player
-                ? 'OUTSIDE AT ZERO'
-                : 'WATCHING  ' +
-                  callsign(view.following, player, teamCount(g), matchNames) +
-                  (document.body.classList.contains('touch') ? '  ·  TAP' : '  ·  R')
-              : g.tick < 30
-                ? 'GO'
-                : ''
+      : hunt && b.alive && b.p.y < 1 && g.status === 'race' && lockTime(b, g, hunt) >= LOCK_TIME
+        ? document.body.classList.contains('touch')
+          ? 'TAP FIRE'
+          : 'FIRE!  ·  PRESS SPACE'
+        : hunt && g.status === 'end'
+          ? g.winner === b.team
+            ? 'ROUND WON'
+            : 'ROUND LOST'
+          : g.status === 'end'
+            ? g.practice
+              ? 'CRASHED'
+              : g.winner === -1
+                ? 'DRAW'
+                : g.winner === b.team
+                  ? g.threeLives || g.sumo || g.objective
+                    ? 'VICTORY'
+                    : 'ROUND WON'
+                  : g.threeLives || g.sumo || g.objective
+                    ? 'DEFEAT'
+                    : 'ROUND LOST'
+            : b.respawn
+              ? 'RESPAWN IN ' + Math.ceil(b.respawn / 60)
+              : !b.alive
+                ? g.sumo && view.following === player
+                  ? 'OUTSIDE AT ZERO'
+                  : 'WATCHING  ' +
+                    callsign(view.following, player, teamCount(g), matchNames) +
+                    (document.body.classList.contains('touch') ? '  ·  TAP' : '  ·  R')
+                : g.tick < 30
+                  ? 'GO'
+                  : ''
   text('callout', call)
   show('callout', !g.lesson && !!call)
   show('skip', canSkip(g) && !skipping)
@@ -1512,7 +1527,7 @@ function instruments(g: Game) {
   // Say how to ride until the bike moves, then what to aim for.
   const parked = ready || (b.alive && !b.air && speed < 0.05)
   const touch = document.body.classList.contains('touch')
-  show('hint', !g.lesson && (!!trial || parked || g.tick < 600))
+  show('hint', !g.lesson && (!!trial || parked || g.tick < 600 || armedNow()))
   text(
     'hint',
     trial
@@ -1521,7 +1536,7 @@ function instruments(g: Game) {
           ' TEST   /   ' +
           Math.ceil(30 - g.tick / 60) +
           (document.body.classList.contains('touch') ? 's   /   PAUSE TO EXIT' : 's   /   ESC TO EXIT')
-      : parked
+      : parked && !armedNow()
         ? touch
           ? 'HOLD GO TO RIDE   /   ARROWS TO STEER'
           : 'HOLD W TO RIDE   /   A D TO STEER   /   SHIFT TO BOOST'
@@ -1531,7 +1546,9 @@ function instruments(g: Game) {
             ? 'BRAKE BEFORE THE BEND  /  TOP 3 OPENS THE NEXT TRACK'
             : g.objective?.kind === 'blade'
               ? isRunner(b, g.objective)
-                ? 'BRAKE FOR LIGHT WALLS  /  GET ACROSS TO WIN MISSILES'
+                ? g.objective.done.includes(player)
+                  ? 'POINT AT A DEFENDER FOR 2 SECONDS  /  THEN SPACE, F OR CLICK TO FIRE'
+                  : 'BRAKE FOR LIGHT WALLS  /  GET ACROSS TO WIN MISSILES'
                 : 'JUMP THE BRIDGE  /  YOUR LIGHT STOPS RUNNERS'
               : g.objective?.kind === 'parkour'
                 ? 'POWER OVER YELLOW RAMPS  /  FIRST BIKE WINS'
@@ -2445,9 +2462,7 @@ function objectiveHud(g: Game) {
         ? 'POINT AT A DEFENDER'
         : charge < 1
           ? 'LOCKING  ·  ' + Math.floor(charge * 100) + '%'
-          : document.body.classList.contains('touch')
-            ? 'LOCKED  ·  TAP FIRE'
-            : 'LOCKED  ·  PRESS F'
+          : 'LOCKED'
     } else if (!high && !b.air && b.p.y < 1) {
       const back = ramps
         .filter((r) => r.side === (Math.sign(b.p.z) || 1))

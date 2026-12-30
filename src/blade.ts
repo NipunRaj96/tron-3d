@@ -1,5 +1,5 @@
 import type { Bike, Game } from './sim.ts'
-import { bounce, clamp, hits, LIFE, MAX_SPEED, moveFlat, PARK_LIMIT, steerTo } from './sim.ts'
+import { bounce, clamp, hits, LIFE, MAX_SPEED, moveFlat, PARK_LIMIT, quirk, steerTo } from './sim.ts'
 import { finish } from './objectives.ts'
 
 // Bastion. Runners race along a raised causeway. Defenders ride underneath and
@@ -169,7 +169,9 @@ export function bladeMove(b: Bike, keys: number, o: Hunt) {
   }
   const h = ground(p.x, p.z, Math.max(y, p.y))
   if (b.air) {
-    b.d.set(b.v.x, b.v.y * 0.55, b.v.z).normalize()
+    // Falling straight down has no heading of its own. Keep the last one, or the
+    // bike would land facing nowhere and never move again.
+    if (Math.hypot(b.v.x, b.v.z) > 0.5) b.d.set(b.v.x, b.v.y * 0.55, b.v.z).normalize()
     b.n.set(0, 1, 0).projectOnPlane(b.d).normalize()
     if (p.y > h) return
     if (h === DECK && !isRunner(b, o)) {
@@ -196,6 +198,14 @@ export function bladeMove(b: Bike, keys: number, o: Hunt) {
   }
   const r = rampAt(p.x, p.z)
   if (h > y + 1.3 && r) {
+    if (rampAt(b.old.x, b.old.z) === r) {
+      // Shoved right into it. Slide out by the shortest way.
+      const wide = RAMP.half - Math.abs(p.x - r.x),
+        deep = p.z * r.side - RAMP.lip
+      if (deep < wide) p.z = r.side * (RAMP.lip - 0.05)
+      else p.x = r.x + (Math.sign(p.x - r.x) || 1) * (RAMP.half + 0.05)
+      return
+    }
     // Ran into the side or the tall end of a ramp.
     if (Math.abs(b.old.x - r.x) >= RAMP.half) kick(b, 'x', Math.sign(b.old.x - r.x))
     else kick(b, 'z', Math.sign(b.old.z - r.side * 30))
@@ -290,14 +300,12 @@ function climb(b: Bike, r: (typeof ramps)[number], speed: number) {
     return to(b, r.x + Math.sign(b.p.x - r.x) * 8, r.side * (RAMP.foot + 20), far > 24 ? 40 : 24)
   return to(b, r.x, r.side * RAMP.foot, 22)
 }
-// A steady value from 0 to 1 per rider, round and match, so bots vary.
-const quirk = (g: Game, b: Bike, o: Hunt) => ((g.seed % 1009) * 0.61803 + b.id * 0.37 + o.round * 0.731) % 1
 function pilot(g: Game, b: Bike, o: Hunt) {
   if (b.air) {
     o.plans[b.id] = -1
     return 1
   }
-  const nerve = quirk(g, b, o)
+  const nerve = quirk(g, b.id, o.round)
   const { skill, tick } = g
   const rivals = g.bikes.filter((r) => r.team !== b.team)
   if (!isRunner(b, o)) {
@@ -372,7 +380,8 @@ function pilot(g: Game, b: Bike, o: Hunt) {
     // bike cannot turn, so break away first when a defender is too close.
     const prey = g.bikes[o.targets[b.id]] ?? foe
     const near = foe.p.distanceTo(b.p)
-    if (near < 45 && lockTime(b, g, o) < 50) {
+    // Break away for a few seconds at a time, then turn and fight.
+    if (near < 45 && lockTime(b, g, o) < 50 && (tick + b.id * 97) % 420 < 230) {
       const away = b.p.clone().addScaledVector(b.d, 40)
       away.x += ((b.p.x - foe.p.x) / near) * 30 - b.p.x * 0.09
       away.z += ((b.p.z - foe.p.z) / near) * 30 - b.p.z * 0.4
@@ -420,6 +429,8 @@ function weapon(g: Game, b: Bike, o: Hunt) {
   // They only work on the lower level, never from the safety of the bridge.
   if (b.p.y > DECK - 1) return
   let target = o.targets[b.id] ?? -1
+  // Someone else's missile is already on its way there. Pick another.
+  if (o.shots.some((s) => s.target === target)) target = -1
   // Looking away drains the lock four times as fast as it builds.
   if (target >= 0 && aimed(b, g.bikes[target], o) < 0) {
     o.since[b.id] += 4

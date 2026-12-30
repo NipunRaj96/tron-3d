@@ -32,7 +32,9 @@ import {
   ARC,
   SECTORS,
   FINISH,
-  circuitStartHint,
+  trailStartHint,
+  CIRCUIT_TRAIL_START,
+  ROAD_TRAIL_START,
   LAPS,
   OUTER,
   INNER,
@@ -54,7 +56,7 @@ import { RiderGoals, modeOf } from './goals'
 import { botLevel, recordMatch } from './botLevel'
 import './goals.css'
 import { Replay } from './replay'
-import { board, callsign, duration, feed } from './results'
+import { board, callsign, duration, feed, raceTime, standing } from './results'
 import { benchmarkReport, profile } from './benchmark'
 import { skyLight } from './cycle'
 import { Trial, RoundTrips, Resolution, SUMO_TEST_SEED, TEST_SEED, trialKeys } from './performance'
@@ -227,6 +229,21 @@ function allowedMaps() {
 // The furthest Tron:GP track this browser has opened.
 const gpLevel = () =>
   Math.min(gpTracks.length - 1, Math.max(0, Math.floor(Number(localStorage.getItem('gpLevel')) || 0)))
+// Fastest full race on each track, in ticks.
+function gpTimes(): Record<string, number> {
+  try {
+    const saved = JSON.parse(localStorage.getItem('gpTimes') || '{}')
+    return saved && typeof saved === 'object' ? saved : {}
+  } catch {
+    return {}
+  }
+}
+const bestTimes = () =>
+  Object.fromEntries(
+    Object.entries(gpTimes())
+      .filter(([id, ticks]) => isGp(id) && ticks > 0)
+      .map(([id, ticks]) => [id, 'Best ' + raceTime(ticks)]),
+  )
 function mapPreference() {
   return eventId === 'gp' ? 'gpMap' : sumo ? 'sumoMap' : eventId === 'parkour' ? 'parkourMap' : 'bowlMap'
 }
@@ -245,7 +262,7 @@ function pickMap() {
   const available = allowedMaps()
   open(
     events[eventId][0] + ' · Map',
-    mapMenu(selectedMap, available, gpLevel()) + button('changeEvent', 'Change mode'),
+    mapMenu(selectedMap, available, gpLevel(), bestTimes()) + button('changeEvent', 'Change mode'),
   )
   for (const key of available) {
     if (gpLocked(key, gpLevel())) continue
@@ -481,11 +498,11 @@ const rules: Record<keyof typeof events, string> = {
     'You have three lives. After a crash you return in three seconds with one second of protection. The last team with lives wins. You can stop, but not hide: eight seconds parked costs a life.',
   classic:
     'One life per round. Keep at least one teammate riding. Win three rounds to take the match. Eight seconds parked knocks you out.',
-  sumo: 'Push rivals out of the blue dome. You can leave and come back. The centre of your bike must be inside when time runs out. Each new dome gets smaller. Trails are safe. Amber arrows warn of a side or rear hit.',
+  sumo: 'Push rivals out of the blue dome. You can leave and come back. The centre of your bike must be inside when time runs out. If everyone is outside, the closest bike wins. Each new dome gets smaller. Trails are safe. Amber arrows warn of a side or rear hit.',
   ctf: 'Ride through the other team’s flag. Bring it back while your own flag is home. Touch a dropped team flag to recover it, or wait 12 seconds. First to three captures or ahead at three minutes wins.',
   death:
     'The first bike to finish wins for its team. Choose the fast left bank or the winding low road, cross over, then aim for the moving openings. Hold Go and boost straight over the gap on the left, or take the longer right road. Weave through the combat arena and sprint to the chequered line. A crash sends you back to the last checkpoint.',
-  race: 'Follow the green gates through three laps. Trails turn on after two seconds. Dodge the striped barriers. After a crash you return at your last gate. The first rider through all 24 gates wins for their team.',
+  race: 'Follow the green gates through three laps. Trails turn on after four seconds. Dodge the striped barriers. After a crash you return at your last gate. The first rider through all 24 gates wins for their team.',
   practice:
     'Explore on your own. Boost up a ramp to jump. Your own trail can still break your bike. For a safe trail, choose Learn to ride.',
 }
@@ -1680,6 +1697,11 @@ function frame(now: number) {
     const opened = place > 0 && place < 4 && here === level && level < gpTracks.length - 1
     if (opened) localStorage.setItem('gpLevel', String(level + 1))
     const next = gp && here < gpLevel() ? gpTracks[here + 1] : undefined
+    const time = gp?.times[player] ?? 0,
+      record = gpTimes()[g.mapId] || 0
+    if (time && (!record || time < record))
+      localStorage.setItem('gpTimes', JSON.stringify({ ...gpTimes(), [g.mapId]: time }))
+    const solo = g.objective && ['death', 'parkour', 'race'].includes(g.objective.kind)
     open(
       gp
         ? place === 1
@@ -1701,7 +1723,11 @@ function frame(now: number) {
             ? 'Dome ' +
               (g.sumo.index + 1) +
               ' · ' +
-              (g.winner === -1 ? 'No riders inside' : teamNames[g.winner] + ' wins')
+              (g.winner === -1
+                ? 'No riders inside'
+                : g.bikes.some((b) => b.alive)
+                  ? teamNames[g.winner] + ' wins'
+                  : 'Nobody inside · ' + teamNames[g.winner] + ' was closest')
             : (g.objective
                 ? g.objective.kind === 'ctf'
                   ? 'Captures'
@@ -1721,6 +1747,16 @@ function frame(now: number) {
               teamNames[1] +
               ' ' +
               teamScore(g, 1)) +
+        (time
+          ? '<br>Your time ' +
+            raceTime(time) +
+            (!record
+              ? ''
+              : time < record
+                ? ' · New best, was ' + raceTime(record)
+                : ' · Best ' + raceTime(record))
+          : '') +
+        (solo ? '<br>You came ' + ordinal(standing(g).indexOf(player) + 1) + ' of ' + g.bikes.length : '') +
         '</p>' +
         goals.summary(g, player) +
         board(g, player, matchNames) +
@@ -2513,7 +2549,7 @@ function objectiveHud(g: Game) {
     label = sections[section].toUpperCase()
     let targetX = Math.min(x + 40, finishX + 15),
       targetZ = 0
-    if (parkour) targetZ = parkourAim(b, targetX, g.mapId)
+    if (parkour) targetZ = parkourAim(b, targetX, g.mapId, g.tick)
     else if (section === 3 && x < 723) {
       const i = x < 627 ? 0 : 1
       targetX = gates[i]
@@ -2526,7 +2562,10 @@ function objectiveHud(g: Game) {
     } else if (section === 0 && x > 80) label = 'LEFT BANK  /  RIGHT LOW'
     else if (section === 3 && x >= 723) label = 'LEFT JUMP  /  RIGHT SAFE'
     angle = Math.atan2(targetZ - b.p.z, Math.max(4, targetX - x)) - Math.atan2(b.d.z, b.d.x)
-    text('round', (g.status === 'race' && circuitStartHint(g.tick)) || (parkour ? 'PARKOUR' : 'DEATH RACE'))
+    text(
+      'round',
+      (g.status === 'race' && trailStartHint(g.tick, ROAD_TRAIL_START)) || (parkour ? 'PARKOUR' : 'DEATH RACE'),
+    )
     text('clock', Math.max(0, Math.ceil(finishX - x)) + ' M')
     label += '  ·  ' + place + ' / ' + g.bikes.length
     token = String(section)
@@ -2541,7 +2580,10 @@ function objectiveHud(g: Game) {
     angle = Math.atan2(Math.cos(a) * b.d.x + Math.sin(a) * b.d.z, Math.cos(a) * b.d.z - Math.sin(a) * b.d.x)
     attention = Math.abs(angle) > 1.95
     label = attention ? 'WRONG WAY' : count + 1 >= FINISH ? 'FINISH' : gate ? 'GATE 0' + gate : 'LAP LINE'
-    text('round', (g.status === 'race' && circuitStartHint(g.tick)) || 'TEAM GATES  /  ' + FINISH)
+    text(
+      'round',
+      (g.status === 'race' && trailStartHint(g.tick, CIRCUIT_TRAIL_START)) || 'TEAM GATES  /  ' + FINISH,
+    )
     text('clock', 'LAP ' + lap + ' / ' + LAPS)
     label += '  ·  POS ' + rank + ' / ' + g.bikes.length
     token = String(count)
@@ -2558,5 +2600,7 @@ function objectiveHud(g: Game) {
   text('target', b.phase ? 'PROTECTED  ·  ' + label : label)
   $('heading').style.transform = 'rotate(' + angle + 'rad)'
   $('route').classList.toggle('danger', attention)
+  // The clock restarts every round, which must not revive an old message.
+  if (noticeUntil - g.tick > 86) noticeUntil = 0
   show('notice', g.tick < noticeUntil && g.status === 'race')
 }

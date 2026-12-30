@@ -325,7 +325,8 @@ body.armed #callout {
 }
 #skip {
   position: absolute;
-  top: calc(35% + 54px);
+  /* Below the callout and the crash tip, above the hint and the pedals. */
+  bottom: max(84px, 15vh);
   left: 50%;
   transform: translateX(-50%);
   min-height: 44px;

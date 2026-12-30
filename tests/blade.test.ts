@@ -163,6 +163,31 @@ test('A runner who falls survives, and can ride a ramp back up', () => {
   }
   assert(onDeck(runner) && !runner.air)
 })
+test('A bike nudged off the bridge from a standstill lands facing somewhere and rides on', () => {
+  const { g } = create(2)
+  const runner = g.bikes[1]
+  g.bikes[0].p.set(500, 0, 110)
+  runner.p.set(-300, DECK, 9.9)
+  runner.push.set(0, 0, 9)
+  run(g, 90)
+  assert.equal(runner.p.y, 0)
+  assert(Math.abs(runner.d.length() - 1) < 1e-6)
+  const from = runner.p.clone()
+  runner.keys = 1
+  run(g, 60)
+  assert(runner.p.distanceTo(from) > 8)
+})
+test('A bike shoved inside a ramp comes out', () => {
+  const { g } = create(2)
+  const b = g.bikes[0],
+    r = ramps[4]
+  g.bikes[1].p.set(-400, DECK, 0)
+  b.p.set(r.x + 1, 0, r.side * (RAMP.lip + 1.5))
+  b.old.copy(b.p)
+  b.d.set(1, 0, 0)
+  run(g, 3)
+  assert(b.p.z * r.side < RAMP.lip)
+})
 test('A ramp never turns the bike, so a rough approach still jumps', () => {
   const r = ramps[4]
   for (const degrees of [-25, -10, -3, 3, 10, 25]) {

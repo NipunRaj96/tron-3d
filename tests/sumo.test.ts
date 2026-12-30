@@ -81,16 +81,25 @@ test('leave, re-enter at the last tick, survive. At zero the exact edge counts, 
   for (let i = 0; i < 141; i++) g.step()
   assert.equal(g.status, 'over')
 })
-test('simultaneous timeouts draw, two surviving teammates share the win', () => {
-  for (const draw of [true, false]) {
+test('with everyone outside the closest bike wins, and two surviving teammates share the win', () => {
+  for (const [near, winner] of [
+    [undefined, -1],
+    [1, 1],
+    [2, 2],
+  ] as const) {
     const g = match(6, 3)
     const d = g.sumo!
-    if (!draw) for (const b of g.bikes) if (b.team === 2) b.p.set(d.x + b.id * 2, 0, d.z)
+    g.bikes.forEach((b, i) =>
+      b.p.set(d.x + Math.cos(i) * (d.radius + 8), 0, d.z + Math.sin(i) * (d.radius + 8)),
+    )
+    // Team 1 has one bike just short of the ring. Team 2 has both inside.
+    if (near === 1) g.bikes[1].p.set(d.x + d.radius + 2, 0, d.z)
+    if (near === 2) for (const b of g.bikes) if (b.team === 2) b.p.set(d.x + b.id * 2, 0, d.z)
     g.tick = d.deadline - 1
     g.step()
     assert.equal(g.status, 'end')
-    assert.equal(g.winner, draw ? -1 : 2)
-    assert.equal(g.crashes.length, draw ? 6 : 4)
+    assert.equal(g.winner, winner)
+    assert.equal(g.crashes.length, near === 2 ? 4 : 6)
   }
 })
 test('crossing even a normally lethal enemy ribbon leaves the Sumo rider alive', () => {

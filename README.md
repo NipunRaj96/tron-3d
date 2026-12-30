@@ -81,7 +81,7 @@ Eight bikes race on closed circuits. There are no trails and no knockouts. Bots 
 
 Brake in a straight line before a bend, then accelerate out of it. The top of the screen calls the next corner, and boards count down from 150 m. Running wide onto the gravel or into the barrier only costs speed. Once the winner is home, everyone else has 25 seconds to finish.
 
-Unlocked tracks are saved in the browser. Online and in friends rooms, every rider needs to have unlocked the track themselves.
+Unlocked tracks and your best time on each one are saved in the browser. Online and in friends rooms, every rider needs to have unlocked the track themselves.
 
 ## Blade Run on Bastion
 
@@ -139,7 +139,7 @@ A crash drops the flag. An attacker can pick it up again, a defender can return 
 
 ## Circuit Rush
 
-Both teams start side by side on a 65 m wide circular track. Light trails switch on after two seconds. Bikes and barriers are solid immediately. Aim for the green gate and choose a gap between the striped barriers. An inside line saves distance. A wider turn can give you room to accelerate, cross in front of a rival and cut off their exit.
+Both teams start side by side on a 65 m wide circular track. Light trails switch on after four seconds. Bikes and barriers are solid immediately. Aim for the green gate and choose a gap between the striped barriers. An inside line saves distance. A wider turn can give you room to accelerate, cross in front of a rival and cut off their exit.
 
 Clear eight gates in order on each of three laps. Backtracking or skipping a gate earns no progress. The top counters show the fastest rider’s gate count for each team. Your own lap, next gate and position appear beneath them. The first rider to clear 24 gates wins for their team. Opposing finishers on the same simulation tick draw.
 
@@ -157,7 +157,7 @@ Teams start on different sides of a 320 m flat deck. Ride into the translucent b
 - W accelerates and A / D steer. Release the throttle to coast to a stop. S brakes to a complete stop. Release S and press it again to reverse. W + S holds the brake. Shift boosts for a harder ram.
 - The arrow points toward the centre. The distance shows how far you have to travel outside, or how much room you have inside. The radar zooms in as you approach. The boundary pulses red and a warning sounds in the last three seconds.
 - At zero, everyone outside shatters simultaneously. Each rider has one life. An opposing rider who pushed someone out in the last two seconds receives a knockout. Use R to switch surviving riders after elimination.
-- While at least two teams survive, the safe zone moves to a new location. The last team standing wins. If all remaining riders are outside at zero, the match is a draw.
+- While at least two teams survive, the safe zone moves to a new location. The last team standing wins. If everyone is outside at zero, the bike closest to the dome wins for its team.
 
 | Dome | Diameter | Countdown |
 |---|---:|---:|

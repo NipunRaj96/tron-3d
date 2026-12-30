@@ -1,4 +1,4 @@
-import { accelerate, skid, MAX_SPEED, type Bike, type Game } from './sim.ts'
+import { accelerate, quirk, skid, MAX_SPEED, type Bike, type Game } from './sim.ts'
 import { checkpoints, type DeathRace } from './death.ts'
 
 export type ParkourId = 'skyrail' | 'magma'
@@ -190,7 +190,11 @@ function line(x: number, id: string, side: number, slot: number) {
   const c = center(x, id),
     fork = split(x, id),
     w = width(x, id)
-  if (fork) return c + side * (fork + w * (0.5 + slot * 0.16))
+  if (fork) {
+    // On Magma Run a press covers the inside of each branch. Keep to the outside.
+    const press = id === 'magma' ? hill(x, 790, 1070) ** 0.4 : 0
+    return c + side * (fork + w * (0.5 + 0.27 * press + slot * (0.16 - 0.1 * press)))
+  }
   const base = c + side * w * (0.5 + slot * 0.16)
   if (id === 'skyrail' && x > 460 && x < 570) return base + side * hill(x, 460, 570) * (2.5 - slot * 0.65)
   if (id === 'magma') {
@@ -203,10 +207,20 @@ function line(x: number, id: string, side: number, slot: number) {
   }
   return base
 }
-
-export function parkourAim(b: Bike, x: number, id: string) {
+// Steer clear of where a moving obstacle will be on arrival.
+function dodge(target: number, b: Bike, id: string, tick: number) {
+  const x = b.p.x
+  const next = parkourObstacles(id)
+    .filter((p) => p.x + p.r > x && p.x - x < 60)
+    .sort((p, q) => p.x - q.x || Math.abs(p.z - target) - Math.abs(q.z - target))[0]
+  if (!next) return target
+  const z = parkourObstacleZ(next, tick + ((next.x - x) * 60) / Math.max(20, b.speed)),
+    clear = next.r + 3
+  return Math.abs(target - z) < clear ? z + (target < z ? -clear : clear) : target
+}
+export function parkourAim(b: Bike, x: number, id: string, tick: number) {
   const side = b.p.z < center(b.p.x, id) ? -1 : 1
-  return line(x, id, side, 0)
+  return dodge(line(x, id, side, 0), b, id, tick)
 }
 
 export function parkourInput(b: Bike, g: Game) {
@@ -216,16 +230,8 @@ export function parkourInput(b: Bike, g: Game) {
   const side = b.team ^ Number(flip) ? 1 : -1
   const slot = (Math.floor(b.id / 2) - (g.bikes.length / 2 - 1) / 2) * side
   const look = 16 + b.speed * 0.15
-  let target = line(x + look, id, side, slot)
-  // Steer clear of where a moving obstacle will be on arrival.
-  const next = parkourObstacles(id)
-    .filter((p) => p.x + p.r > x && p.x - x < 60)
-    .sort((p, q) => p.x - q.x || Math.abs(p.z - target) - Math.abs(q.z - target))[0]
-  if (next) {
-    const z = parkourObstacleZ(next, g.tick + ((next.x - x) * 60) / Math.max(20, b.speed))
-    const clear = next.r + 3
-    if (Math.abs(target - z) < clear) target = z + (target < z ? -clear : clear)
-  }
+  const nerve = quirk(g, b.id) - 0.5
+  const target = dodge(line(x + look, id, side, slot + nerve * 0.6), b, id, g.tick)
   if (b.air) {
     const delta = target - b.p.z - b.v.z * 0.38
     return Math.abs(delta) < 1 ? 0 : delta > 0 ? 8 : 4
@@ -234,7 +240,7 @@ export function parkourInput(b: Bike, g: Game) {
   const steer = Math.abs(diff) < [0.17, 0.09, 0.055][g.skill] ? 0 : diff > 0 ? 8 : 4
   const launch = parkourJumps(id).some(([lip]) => lip - x >= 0 && lip - x < 94)
   const turns = (x > 720 && x < 1330) || (id === 'magma' && x > 282 && x < 485)
-  const goal = launch ? 57 : turns ? 32 + g.skill * 4 : 43 + g.skill * 5
+  const goal = launch ? 57 : turns ? 32 + g.skill * 4 : 43 + g.skill * 5 + nerve * 3
   const boost = g.skill > 0 && !b.cooldown && Math.abs(diff) < 0.08 && ((launch && g.skill === 2) || x > 1535)
   return steer | (boost ? 16 : 0) | (b.speed > goal + 6 ? 2 : b.speed < goal ? 1 : 0)
 }

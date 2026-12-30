@@ -13,7 +13,9 @@ export function duration(ticks: number) {
 export function callsign(id: number, player: number, teams = 2, names: string[] = []) {
   const name = riderName(names[id])
   if (name) return name
-  return id === player ? 'YOU' : teamNames[id % teams].toUpperCase() + ' ' + (1 + Math.floor(id / teams))
+  return id === player
+    ? 'YOU'
+    : teamNames[id % teams].toUpperCase() + (teams === 8 ? '' : ' ' + (1 + Math.floor(id / teams)))
 }
 function tag(id: number, player: number, g: Game, names: string[]) {
   const teams = teamCount(g)
@@ -21,21 +23,29 @@ function tag(id: number, player: number, g: Game, names: string[]) {
     '<strong class="side' + (id % teams) + '"><bdi>' + callsign(id, player, teams, names) + '</bdi></strong>'
   )
 }
+// Lap and race times, to a tenth of a second.
+export const raceTime = (ticks: number) => duration(ticks) + '.' + (Math.floor(ticks / 6) % 10)
+// Everyone in finishing order. Team modes group each side, best score first.
+export function standing(g: Game) {
+  const o = g.objective
+  if (o?.kind === 'gp') return gpOrder(g, o)
+  return g.bikes
+    .slice()
+    .sort((a, b) =>
+      o?.kind === 'parkour' || o?.kind === 'death'
+        ? b.p.x - a.p.x
+        : o?.kind === 'race'
+          ? progress(b, o) - progress(a, o)
+          : a.team - b.team || g.stats[b.id].kos - g.stats[a.id].kos,
+    )
+    .map((b) => b.id)
+}
 export function board(g: Game, player: number, names: string[] = []) {
   const st = g.stats[player],
     o = g.objective
-  const order = o?.kind === 'gp' ? gpOrder(g, o) : []
-  const line = g.bikes
-    .slice()
-    .sort((a, b) =>
-      o?.kind === 'gp'
-        ? order.indexOf(a.id) - order.indexOf(b.id)
-        : o?.kind === 'parkour' || o?.kind === 'death'
-          ? b.p.x - a.p.x
-          : o?.kind === 'race'
-            ? progress(b, o) - progress(a, o)
-            : a.team - b.team || g.stats[b.id].kos - g.stats[a.id].kos,
-    )
+  const order = standing(g)
+  const line = order
+    .map((id) => g.bikes[id])
     .map((b) => {
       const row = g.stats[b.id]
       return (
@@ -61,9 +71,12 @@ export function board(g: Game, player: number, names: string[] = []) {
                   ? o.captures[b.id]
                   : o.passed[b.id]) + '</td><td>'
           : '') +
-        row.kos +
-        '</td><td>' +
-        row.falls +
+        // Nobody is knocked out in Tron:GP. Show how long each rider took instead.
+        (o?.kind === 'gp'
+          ? o.times[b.id]
+            ? raceTime(o.times[b.id])
+            : '—'
+          : row.kos + '</td><td>' + row.falls) +
         '</td><td>' +
         row.top +
         '</td></tr>'
@@ -85,7 +98,8 @@ export function board(g: Game, player: number, names: string[] = []) {
                 : 'GATES') +
         '</th>'
       : '') +
-    '<th>KOs</th><th>FALLS</th><th>KM/H</th></tr></thead><tbody>' +
+    (o?.kind === 'gp' ? '<th>TIME</th>' : '<th>KOs</th><th>FALLS</th>') +
+    '<th>KM/H</th></tr></thead><tbody>' +
     line +
     '</tbody></table>' +
     '<div class="run"><span>' +

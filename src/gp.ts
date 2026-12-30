@@ -1,5 +1,5 @@
 import type { Bike, Game } from './sim.ts'
-import { bounce, clamp, moveFlat, yawRate } from './sim.ts'
+import { bounce, clamp, moveFlat, quirk, yawRate } from './sim.ts'
 import { finish } from './objectives.ts'
 import { gpTracks, maps } from './maps.ts'
 export { gpTracks }
@@ -399,8 +399,7 @@ export const gpSkill = (id: string) => Math.floor(gpTracks.indexOf(id as GpId) /
 // How hard the bots push. It rises with their skill and with each track.
 export function gpPace(g: Game, id: number) {
   const level = gpTracks.indexOf(g.mapId as GpId)
-  const form = ((g.seed % 1009) * 0.61803 + id * 0.37) % 1
-  return 0.7 + g.skill * 0.055 + level * 0.018 + (form - 0.5) * 0.07
+  return 0.7 + g.skill * 0.055 + level * 0.018 + (quirk(g, id) - 0.5) * 0.07
 }
 export function gpInput(b: Bike, g: Game, o: Grand, pace = gpPace(g, b.id)) {
   // Nobody reacts to the lights on the same tick.

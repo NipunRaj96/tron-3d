@@ -1,3 +1,4 @@
+import { arenaFor } from '../src/arena.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game, Bike, Key, PHASE, RESPAWN, basin, ASPECT } from '../src/sim.ts'
@@ -14,7 +15,7 @@ import {
   LAPS,
   FINISH,
   CIRCUIT_TRAIL_START,
-  circuitStartHint,
+  trailStartHint,
   INNER,
   OUTER,
   barriers,
@@ -221,13 +222,13 @@ test('The first bike through three full laps wins for the team, simultaneous riv
   }
 })
 
-test('Circuit grid rolls out without trails for two seconds, then starts from current positions', () => {
-  assert.equal(CIRCUIT_TRAIL_START, 120)
-  assert.equal(circuitStartHint(0), 'TRAILS IN 2s')
-  assert.equal(circuitStartHint(59), 'TRAILS IN 2s')
-  assert.equal(circuitStartHint(60), 'TRAILS IN 1s')
-  assert.equal(circuitStartHint(119), 'TRAILS IN 1s')
-  assert.equal(circuitStartHint(120), '')
+test('Circuit grid rolls out without trails for four seconds, then starts from current positions', () => {
+  assert.equal(CIRCUIT_TRAIL_START, 240)
+  assert.equal(trailStartHint(0, CIRCUIT_TRAIL_START), 'TRAILS IN 4s')
+  assert.equal(trailStartHint(59, CIRCUIT_TRAIL_START), 'TRAILS IN 4s')
+  assert.equal(trailStartHint(60, CIRCUIT_TRAIL_START), 'TRAILS IN 3s')
+  assert.equal(trailStartHint(119, CIRCUIT_TRAIL_START), 'TRAILS IN 3s')
+  assert.equal(trailStartHint(240, CIRCUIT_TRAIL_START), '')
   for (const n of [2, 4, 8]) {
     const g = new Game(n, true, false, 0, 17, 'race')
     g.status = 'race'
@@ -358,4 +359,31 @@ test('A carrier cut down at the base drops the flag before scoring, and a teamma
   assert.deepEqual(g.score, [1, 0])
   assert.equal(o.captures[carrier.id], 0)
   assert.equal(o.captures[relay.id], 1)
+})
+
+test('A flag dropped against a stack rolls to where a bike can reach it', () => {
+  for (const id of ['foundry', 'rift'] as const)
+    for (const p of arenaFor(id).posts) {
+      const g = new Game(2, false, false, 0, 1, 'ctf', id)
+      g.status = 'race'
+      const o = g.objective
+      assert.ok(o?.kind === 'ctf')
+      o.flags[1].rider = 0
+      g.bikes[0].p.set(p.x + p.r, 0, p.z)
+      g.bikes[0].alive = false
+      g.bikes[0].respawn = 100
+      g.step()
+      const f = o.flags[1]
+      assert.ok(f.back)
+      for (const q of arenaFor(id).posts) assert.ok(Math.hypot(f.x - q.x, f.z - q.z) > q.r + 3, id)
+    }
+})
+test('Circuit bots never repeat one crash until the race ends', () => {
+  for (const seed of [95037, 31681, 7]) {
+    const g = new Game(4, true, false, 0, seed, 'race')
+    g.bikes[0].bot = true
+    while (g.status !== 'over' && g.elapsed < 60 * 180) g.step()
+    assert.equal(g.status, 'over')
+    assert.ok(Math.max(...g.stats.map((s) => s.falls)) <= 5, 'seed ' + seed)
+  }
 })

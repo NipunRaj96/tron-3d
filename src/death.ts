@@ -1,4 +1,4 @@
-import { accelerate, skid, MAX_SPEED, type Bike, type Game } from './sim.ts'
+import { accelerate, quirk, skid, MAX_SPEED, type Bike, type Game } from './sim.ts'
 import { finish } from './objectives.ts'
 export type DeathRace = ({ kind: 'death' } | { kind: 'parkour' }) & {
   passed: number[]
@@ -211,7 +211,11 @@ export function deathInput(b: Bike, g: Game) {
     g.skill > 0 &&
     Math.abs(diff) < 0.12 &&
     ((x > 32 && x < 60) || (x > 340 && x < 397) || (x > 858 && x < 910 && side < 0) || x > 1350)
-  const cruise = (x > 480 && x < 840 ? 35 : x >= 1350 ? 62 : 45) + g.skill * 4 - (x < 530 ? order * 1.25 : 0)
+  const cruise =
+    (x > 480 && x < 840 ? 35 : x >= 1350 ? 62 : 45) +
+    g.skill * 4 -
+    (x < 530 ? order * 1.25 : 0) +
+    (quirk(g, b.id) - 0.5) * 4
   return turn | (boost && b.speed < 48 ? 16 : 0) | (b.speed < cruise ? 1 : 0)
 }
 export function deathStep(g: Game, o: DeathRace) {

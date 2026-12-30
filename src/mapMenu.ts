@@ -87,7 +87,12 @@ function diagram(key: MapId) {
     '</svg>'
   )
 }
-export function mapMenu(current: MapId, order: readonly MapId[], level = 0) {
+export function mapMenu(
+  current: MapId,
+  order: readonly MapId[],
+  level = 0,
+  notes: Partial<Record<MapId, string>> = {},
+) {
   return (
     '<div class="tracks">' +
     order
@@ -109,6 +114,7 @@ export function mapMenu(current: MapId, order: readonly MapId[], level = 0) {
           (key === current ? '<em>Selected</em>' : locked ? '<em>Locked</em>' : '') +
           '<small>' +
           (locked ? locked.replace(/^.*?for you\. /, '') : hint) +
+          (notes[key] ? ' <i>' + notes[key] + '</i>' : '') +
           '</small></span></button>'
         )
       })
@@ -154,7 +160,8 @@ export function drawMapDetails(ctx: CanvasRenderingContext2D, g: Game, centerX: 
     ctx.fillRect(1599, -26, 3, 52)
     return
   }
-  ctx.fillStyle = colors[g.mapId]
+  // Steel grey, so nobody mistakes a stack for a rider.
+  ctx.fillStyle = '#8ea3b9b0'
   const arena = arenaFor(g.mapId)
   for (const p of arena.posts) {
     ctx.beginPath()

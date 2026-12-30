@@ -4,7 +4,8 @@ import { parkourStart } from './parkour.ts'
 import type { MapId } from './maps.ts'
 import { deathStart, type DeathRace } from './death.ts'
 import { Vector3 } from 'three'
-import { type Bike, type Game, basin, ASPECT } from './sim.ts'
+import { type Bike, type Game, basin, ASPECT, quirk } from './sim.ts'
+import { arenaFor } from './arena.ts'
 
 export type Format = 'ctf' | 'race' | 'death' | 'blade' | 'parkour' | 'gp'
 export const names = {
@@ -27,14 +28,17 @@ export const INNER = 96,
   FINISH = SECTORS * LAPS
 export const ARC = (Math.PI * 2) / SECTORS
 // One shared start for all lanes, independent of respawns or reconnects.
-export const CIRCUIT_TRAIL_START = 2 * 60
-export function circuitStartHint(tick: number) {
-  const seconds = Math.ceil((CIRCUIT_TRAIL_START - tick) / 60)
+// The ring gets longer, as the whole pack squeezes through its first two gaps.
+export const CIRCUIT_TRAIL_START = 4 * 60,
+  ROAD_TRAIL_START = 2 * 60
+export function trailStartHint(tick: number, start: number) {
+  const seconds = Math.ceil((start - tick) / 60)
   return seconds > 0 ? 'TRAILS IN ' + seconds + 's' : ''
 }
 export type Flag = { x: number; y: number; z: number; rider: number; back: number }
 export type Flags = { kind: 'ctf'; flags: Flag[]; captures: number[] }
-export type Circuit = { kind: 'race'; passed: number[] }
+// `flip` swaps which team starts on the inside.
+export type Circuit = { kind: 'race'; passed: number[]; flip: boolean }
 export type Objective = Flags | Circuit | DeathRace | Hunt | Grand
 export function home(team: number): Flag {
   return { x: team ? BASE : -BASE, y: 0, z: 0, rider: -1, back: 0 }
@@ -46,7 +50,7 @@ export function objectives(kind: Format, count: number): Objective {
   if (kind === 'gp') return gpState(count)
   if (kind === 'death' || kind === 'parkour')
     return { kind, passed: new Array(count).fill(0), flip: false, plan: 0 }
-  if (kind === 'race') return { kind, passed: new Array(count).fill(0) }
+  if (kind === 'race') return { kind, passed: new Array(count).fill(0), flip: false }
   throw Error('Unknown format')
 }
 export function copyObjective(o?: Objective): Objective | undefined {
@@ -57,6 +61,8 @@ export function copyObjective(o?: Objective): Objective | undefined {
     ? { ...o, passed: o.passed.slice() }
     : { kind: o.kind, captures: o.captures.slice(), flags: o.flags.map((f) => ({ ...f })) }
 }
+const startLane = (id: number, count: number) =>
+  count === 8 ? [3, 4, 7, 0, 1, 6, 5, 2][id] : count === 4 ? [1, 2, 3, 0][id] : id
 // Two mirrored base runs. All racers start abreast on the same radial line.
 export function grid(b: Bike, count: number, o: Objective, id: MapId = 'helix') {
   if (o.kind === 'blade') return bladeStart(b, count, o)
@@ -71,7 +77,8 @@ export function grid(b: Bike, count: number, o: Objective, id: MapId = 'helix') 
   } else {
     const a = o.passed[b.id] * ARC
     // Place the first pair in the middle, alternating inside and outside starts.
-    const laneIndex = count === 8 ? [3, 4, 7, 0, 1, 6, 5, 2][b.id] : count === 4 ? [1, 2, 3, 0][b.id] : b.id
+    const lane = startLane(b.id, count),
+      laneIndex = o.flip ? count - 1 - lane : lane
     const r = b.phase
       ? channel(o.passed[b.id] % SECTORS, b.id, o.passed[b.id])
       : (INNER + OUTER) / 2 + (laneIndex - (count - 1) / 2) * 6.8
@@ -181,8 +188,19 @@ function drop(b: Bike, g: Game): Flag {
   // Project a shattered rider onto the reachable floor, including the basin.
   const dist = Math.hypot(b.p.x, b.p.z)
   const shrink = Math.min(1, 155 / (dist || 1))
-  const x = b.p.x * shrink,
+  let x = b.p.x * shrink,
     z = b.p.z * shrink
+  // Riders often go down against a stack. Roll the flag clear of it, or nobody
+  // could ride close enough to pick it up.
+  for (const p of [...arenaFor(g.mapId).posts, ...arenaFor(g.mapId).posts]) {
+    const dx = x - p.x,
+      dz = z - p.z,
+      d = Math.hypot(dx, dz),
+      room = p.r + 6.5
+    if (d >= room) continue
+    x = p.x + (d > 0.01 ? dx / d : 1) * room
+    z = p.z + (d > 0.01 ? dz / d : 0) * room
+  }
   return { x, y: basin(Math.hypot(x, z * ASPECT)), z, rider: -1, back: g.tick + RETURN }
 }
 export function flagStep(g: Game, o: Flags) {
@@ -226,7 +244,7 @@ function channel(sector: number, seat: number, passed: number, plan = 0) {
 export function circuitAim(b: Bike, o: Circuit, target: Vector3, plan = 0) {
   const passed = o.passed[b.id]
   const a = Math.atan2(b.p.z, b.p.x)
-  const sector = Math.floor(a / ARC + SECTORS + 0.65) % SECTORS
+  const sector = Math.floor(a / ARC + SECTORS + 0.46) % SECTORS
   const goal = channel(sector, b.id, passed, plan)
   const r = Math.hypot(b.p.x, b.p.z)
   const upcoming = (sector + 0.5) * ARC - a
@@ -262,10 +280,9 @@ export function flagAim(b: Bike, g: Game, o: Flags, target: Vector3) {
   } else {
     target.set(enemy.x, enemy.y, enemy.z)
     if (!enemy.back && Math.abs(b.p.x - enemy.x) > 88)
-      // Bots choose a side per match and cycle through wider and narrower lines.
+      // Bots choose a side per match, and a new line after every capture.
       target.z =
-        ((g.seed >> b.id) & 1 ? -1 : 1) *
-        (b.id >= 4 ? 42 : 14 + (((g.seed >> 3) + b.id * 5 + g.score[0] + g.score[1]) % 4) * 8)
+        ((g.seed >> b.id) & 1 ? -1 : 1) * (b.id >= 4 ? 42 : 12 + quirk(g, b.id, g.score[0] + g.score[1]) * 30)
   }
   target.sub(b.p)
 }

@@ -1,4 +1,5 @@
 import { isRunner } from './blade.ts'
+import { parkourObstacles } from './parkour.ts'
 import { Game, Key, SPAWN } from './sim.ts'
 
 export const rideSteps = [
@@ -88,6 +89,13 @@ export function crashTip(g: Game, player: number) {
   for (let i = g.crashes.length - 1; i >= 0; --i) {
     const event = g.crashes[i]
     if (event.victim !== player) continue
+    if (
+      event.owner === -2 &&
+      parkourObstacles(g.mapId).some((p) => g.objective?.kind === 'parkour' && Math.abs(p.x - b.p.x) < p.r + 2)
+    )
+      return g.mapId === 'magma'
+        ? 'A crusher hit you. Watch which way it slides and pass behind it.'
+        : 'You hit a pillar. Pick a side early.'
     if (event.owner === -2 && g.objective?.kind === 'parkour')
       return 'Stay on the deck and accelerate straight over the jump strips.'
     if (event.owner === -2 && g.objective?.kind === 'death') {

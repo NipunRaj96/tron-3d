@@ -358,7 +358,8 @@ function bot(b: Bike, g: Game, d: Dome) {
   const stopping = Math.max(0, v) ** 2 / 76
   // Pinned against metal, a bike cannot roll, so it cannot turn. Back off first.
   // Each bot holds reverse for part of a repeating window, long enough to clear.
-  const pinned = walls.some((w) => clearance(b.p, w) < 9) && gap > d.radius
+  const metal = b.p.length() > DECK_RADIUS - 9 || walls.some((w) => clearance(b.p, w) < 9)
+  const pinned = metal && gap > d.radius
   if (pinned && (v < -0.5 || Math.abs(v) < 2) && (g.tick + 17 * b.id) % 90 < 45 && g.tick > 60)
     return (steer ^ 12) | 2
   if (!attacking && dist < 1.1) return v > 3 ? 3 : 0
@@ -370,6 +371,13 @@ function bot(b: Bike, g: Game, d: Dome) {
     ((dist > 56 && gap > d.radius + 30) || (attacking && dist > 6 && dist < 22 && left > 2))
   const cruise = attacking ? 36 : gap > d.radius + 44 ? 48 : 32
   return steer | (v < cruise ? 1 : 0) | (turbo && v < 35 ? 16 : 0)
+}
+// Nobody made it inside. The bike nearest the ring takes it for its team.
+function closest(live: Bike[], d: Dome) {
+  const gaps = live.map((b) => Math.hypot(b.p.x - d.x, b.p.z - d.z))
+  const best = Math.min(...gaps)
+  const teams = new Set(live.filter((_, i) => gaps[i] < best + 1e-3).map((b) => b.team))
+  return teams.size === 1 ? [...teams][0] : -1
 }
 export function sumoStep(g: Game, d: Dome) {
   const live = g.bikes.filter((b) => b.alive)
@@ -408,7 +416,7 @@ export function sumoStep(g: Game, d: Dome) {
   if (surviving.size <= 1) {
     g.status = 'end'
     g.timer = 140
-    g.winner = surviving.values().next().value ?? -1
+    g.winner = surviving.values().next().value ?? closest(live, d)
     if (g.winner >= 0) g.score[g.winner] = 1
   } else g.sumo = location(d.teams, d.seed, d, g.mapId)
 }

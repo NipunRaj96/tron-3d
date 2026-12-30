@@ -110,7 +110,8 @@ export function chooseCrossing(b: Bike, mapId: MapId, aim: Bike['p']) {
   const { x, z } = b.p
   const remaining = Math.abs(x)
   if (remaining < 12 || remaining > 100 || x * (x + aim.x) >= 0) return
-  if (Math.abs(z) < 12 && (remaining >= stripeX || mapId === 'foundry')) {
+  // Decide early and stick to it. Near the stacks it is too late to change lanes.
+  if (Math.abs(z) < (remaining > 40 ? 24 : 12) && (remaining >= stripeX || mapId === 'foundry')) {
     aim.set(-Math.sign(x) * Math.max(15, remaining - stripeX), 0, -z)
   } else if (remaining < 55 && Math.abs(z) < 55) {
     aim.set(-x, 0, (z < 0 ? -45 : 45) - z)

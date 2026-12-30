@@ -15,6 +15,7 @@ import {
   rail,
   circuitAim,
   CIRCUIT_TRAIL_START,
+  ROAD_TRAIL_START,
   raceStep,
 } from './objectives.ts'
 import { type Dome, lineUp, location, sumoStep, validTeams } from './sumo.ts'
@@ -437,9 +438,12 @@ const probes = [16, 24, 32, 40, 48, 56, 64, 70].map((speed) => {
 const risks = new Float32Array(options.length)
 // Four tactics a rider can learn to read. Each bot draws one per round.
 // 0 hunts, 1 traps exits, 2 guards a partner, 3 feints to draw out a boost.
-function ai(b: Bike, bikes: Bike[], tick: number, round: number, skill: number, mapId: MapId) {
+function ai(b: Bike, g: Game) {
   if (b.air) return 0
-  const role = (b.id * 3 + round * 5) % 4
+  const { bikes, tick, skill, mapId } = g
+  const round = g.score[0] + g.score[1] + g.seed
+  const whim = quirk(g, b.id, round % 89)
+  const role = Math.floor(whim * 4)
   const partner = role === 2 ? bikes.find((o) => o.alive && o !== b && o.team === b.team) : undefined
   const from = partner && partner.p.distanceToSquared(b.p) < 90 ** 2 ? partner : b
   const enemy = bikes
@@ -456,7 +460,9 @@ function ai(b: Bike, bikes: Bike[], tick: number, round: number, skill: number, 
   const bearing = aim.dot(b.d)
   // Fan out. After passing an opponent, clear the crossing before turning back.
   if (tick < 165 + lane * 10 && range > 60) {
-    aim.set(b.team ? -52 : 52, 0, (b.team ? 1 : -1) * [8, 2, -18, 23, -29][lane])
+    aim.set(b.team ? -52 : 52, 0, (b.team ? 1 : -1) * ([8, 2, -18, 23, -29][lane] + (whim - 0.5) * 14))
+    // Solid stacks fill the middle of some maps. Head for a gap from the start.
+    chooseCrossing(b, mapId, aim)
   } else if (bearing < 0 && range < 76 && tick < 1500) aim.copy(b.d)
   else if (range > 46 && tick < 1500) aim.applyAxisAngle(up, (lane % 2 ? 1 : -1) * 0.34)
   else if (range < 24 && tick < 1500 && enemy.d.dot(b.d) < -0.3) aim.copy(b.d)
@@ -483,7 +489,17 @@ function ai(b: Bike, bikes: Bike[], tick: number, round: number, skill: number, 
   // meet them at the exit. Following the tail at equal speed can last forever.
   const radius = Math.hypot(enemy.p.x, enemy.p.z)
   const sweep = (enemy.p.z * enemy.d.x - enemy.p.x * enemy.d.z) / (radius || 1)
-  if (tick > 1800 && radius > 158 && Math.abs(sweep) > 0.68 && range < 175 && enemy.d.dot(b.d) > 0.22) {
+  // Every so often drop off the wall instead. Two bikes chasing round the rim at
+  // the same speed would never meet.
+  const dive = (tick + b.id * 331) % 900 > 560
+  if (
+    tick > 1800 &&
+    !dive &&
+    radius > 158 &&
+    Math.abs(sweep) > 0.68 &&
+    range < 175 &&
+    enemy.d.dot(b.d) > 0.22
+  ) {
     const lead = clamp(range * 1.1 + 30, 56, 150)
     aim.copy(enemy.p).applyAxisAngle(up, (Math.sign(sweep) * lead) / radius)
     aim.y = enemy.p.y
@@ -494,9 +510,13 @@ function ai(b: Bike, bikes: Bike[], tick: number, round: number, skill: number, 
     const curve = lane % 2 ? -1 : 1
     aim.set(-b.p.x + curve * b.p.z * 0.48, -20, -b.p.z - curve * b.p.x * 0.48)
   }
-  const chase = tick > 1800 && enemy.speed > 43
+  const chase = tick > 1800 && !dive && enemy.speed > 43
   return steer(b, bikes, tick, skill, mapId, false, false, false, range, chase)
 }
+// A steady value from 0 to 1 per rider and match. Bots differ a little in pace
+// and line, so no two matches run the same.
+export const quirk = (g: Game, id: number, extra = 0) =>
+  ((g.seed % 1009) * 0.61803 + id * 0.37 + extra * 0.731) % 1
 // Ride towards a point on flat ground, around any lethal light on the way.
 export function steerTo(b: Bike, bikes: Bike[], tick: number, skill: number, to: V) {
   side.crossVectors(b.d, b.n)
@@ -511,7 +531,7 @@ function objectiveAI(b: Bike, g: Game, o: Objective) {
   side.crossVectors(b.d, b.n)
   const race = o.kind === 'race'
   let brake = false
-  if (race) brake = circuitAim(b, o, aim, g.seed % 14)
+  if (race) brake = circuitAim(b, o, aim, (g.seed + g.stats[b.id].falls * 3) % 14)
   else {
     flagAim(b, g, o, aim)
     chooseCrossing(b, g.mapId, aim)
@@ -693,6 +713,7 @@ export class Game {
         this.objective.flip = !!(seed & 1)
         this.objective.plan = (seed >>> 1) % 4
       }
+      if (this.objective.kind === 'race') this.objective.flip = !!((seed >>> 4) & 1)
       if (this.objective.kind === 'blade') this.objective.runners = seed & 1
       if (this.objective.kind === 'gp') this.skill = gpSkill(this.mapId)
     }
@@ -763,7 +784,8 @@ export class Game {
       circuit = o?.kind === 'race'
     // The grid rolls out without ribbons. Rails, barriers and bike contact stay live.
     const emitTrails =
-      (!circuit && o?.kind !== 'death' && o?.kind !== 'parkour') || this.tick >= CIRCUIT_TRAIL_START
+      (!circuit && o?.kind !== 'death' && o?.kind !== 'parkour') ||
+      this.tick >= (circuit ? CIRCUIT_TRAIL_START : ROAD_TRAIL_START)
     for (const b of this.bikes) {
       // Protection lasts a little longer while a lethal ribbon lies just ahead.
       if (b.phase === 1 && b.grace < 90 && ribbonAhead(b, this.bikes, this.tick)) b.grace++
@@ -780,17 +802,8 @@ export class Game {
     const live = this.bikes.filter((b) => b.alive)
     for (const b of live) {
       const reaction = this.skill === 0 ? 10 : this.skill === 2 ? 3 : 5
-      if (b.bot && (this.tick === 1 || this.tick % reaction === (b.id * 2) % reaction))
-        b.keys = o
-          ? objectiveAI(b, this, o)
-          : ai(
-              b,
-              this.bikes,
-              this.tick,
-              this.score[0] + this.score[1] + (this.seed % 97),
-              this.skill,
-              this.mapId,
-            )
+      if (b.bot && (this.tick === 1 || this.tick % reaction === Math.floor(quirk(this, b.id) * reaction)))
+        b.keys = o ? objectiveAI(b, this, o) : ai(b, this)
       if (o?.kind === 'death') deathMove(b, b.keys)
       else if (o?.kind === 'parkour') parkourMove(b, b.keys, this.mapId)
       else move(b, b.keys, circuit, this.mapId)

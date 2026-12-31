@@ -403,6 +403,11 @@ let retry = 0,
   reconnectUntil = 0,
   ping = 0,
   pingTimer = 0
+// The site can be hosted apart from the game server. A free server sleeps when
+// nobody plays, so wake it while the player is still in the menu.
+const server = import.meta.env.VITE_ROOMS || location.origin
+const WAKE_MS = 90000
+if (server !== location.origin) void fetch(server, { method: 'HEAD', mode: 'no-cors' }).catch(() => {})
 function clearTicket() {
   ticket = undefined
   sessionStorage.removeItem('reservedSeat')
@@ -1809,7 +1814,7 @@ function bindJoin() {
     }
   }
   click('join', () => {
-    const code = roomCode(input.value, location.origin)
+    const code = roomCode(input.value, location.origin, server)
     if (code) connect({ type: 'join', code })
     else {
       input.setAttribute('aria-invalid', 'true')
@@ -2040,12 +2045,12 @@ function renderLobby(l: Lobby) {
   if (!identity.open && (first || document.activeElement?.closest('[hidden]')))
     $(l.queue ? 'quit' : 'invite').focus({ preventScroll: true })
 }
-function connect(m: object, resuming = false) {
+function connect(m: object, resuming = false, wakeBy = 0) {
   // Direct invite links and reloads can enter a room from a local menu.
   if (applyColours(true) && !game) view.menu()
   if (!resuming) {
     disconnect()
-    open('Connecting', '<p>Opening match server…</p>')
+    if (!wakeBy) open('Connecting', '<p>Opening match server…</p>')
   } else {
     stopReview(false)
     cancelAnimationFrame(animation)
@@ -2056,9 +2061,7 @@ function connect(m: object, resuming = false) {
     click('quit', home)
   }
   const ws = (socket =
-    import.meta.env.MODE === 'site'
-      ? new HostedRoom()
-      : new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/play'))
+    import.meta.env.MODE === 'site' ? new HostedRoom() : new WebSocket(server.replace(/^http/, 'ws') + '/play'))
   function error(message: string) {
     home()
     const retryJoin = 'type' in m && m.type === 'join'
@@ -2073,11 +2076,13 @@ function connect(m: object, resuming = false) {
     $('content').querySelector('p')!.textContent = message
     click('ok', close)
   }
-  let responseTime = performance.now()
+  let responseTime = performance.now(),
+    reached = false
   const timeout = window.setTimeout(() => {
     if (ws === socket && ws.readyState === 0) ws.close()
   }, 4500)
   ws.onopen = () => {
+    reached = true
     clearTimeout(timeout)
     send(resuming ? m : { ...m, name: myName, gp: gpLevel() })
     send({ type: 'ping', sent: performance.now() })
@@ -2100,6 +2105,17 @@ function connect(m: object, resuming = false) {
         text('again', 'Connection lost')
         ;($('again') as HTMLButtonElement).disabled = true
       }
+      return
+    }
+    if (!reached && !resuming && navigator.onLine && Date.now() < (wakeBy || Infinity)) {
+      if (!wakeBy) {
+        open(
+          'Waking game server',
+          '<p>It sleeps when nobody is playing. This can take up to a minute.</p>' + button('quit', 'Cancel'),
+        )
+        click('quit', home)
+      }
+      retry = window.setTimeout(() => connect(m, false, wakeBy || Date.now() + WAKE_MS), 1000)
       return
     }
     if (!ticket || (reconnectUntil && Date.now() >= reconnectUntil)) {

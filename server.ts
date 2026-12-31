@@ -11,7 +11,7 @@ import { WebSocketServer, WebSocket } from 'ws'
 import { validTeams } from './src/sumo.ts'
 import { Game } from './src/sim.ts'
 import { snapshot } from './src/network.ts'
-import { sameOrigin, securityHeaders, validMessage } from './worker/security.ts'
+import { pagePolicy, sameOrigin, securityHeaders, validMessage } from './worker/security.ts'
 
 // Configure the external origin for a TLS reverse proxy. Forwarded headers
 // are not trusted because this process can also serve HTTP directly.
@@ -19,6 +19,10 @@ import { sameOrigin, securityHeaders, validMessage } from './worker/security.ts'
 const external = process.env.PUBLIC_ORIGIN || process.env.RENDER_EXTERNAL_URL
 const publicOrigin = external && new URL(external).origin
 if (publicOrigin && !/^https?:\/\//.test(publicOrigin)) throw Error('Expected an HTTP(S) PUBLIC_ORIGIN')
+// The site can also be served from a static host. Only that exact address may
+// open rooms from elsewhere.
+const siteOrigin = process.env.SITE_ORIGIN && new URL(process.env.SITE_ORIGIN).origin
+if (siteOrigin && !/^https?:\/\//.test(siteOrigin)) throw Error('Expected an HTTP(S) SITE_ORIGIN')
 function originFor(host?: string) {
   return publicOrigin || (host && /^[A-Za-z0-9.\[\]:-]+$/.test(host) ? 'http://' + host : '')
 }
@@ -37,12 +41,7 @@ const types: Record<string, string> = {
 const server = createServer((req, res) => {
   const origin = originFor(req.headers.host)
   for (const [name, value] of Object.entries(securityHeaders)) res.setHeader(name, value)
-  res.setHeader(
-    'Content-Security-Policy',
-    securityHeaders['content-security-policy'] +
-      "; frame-ancestors 'none'; connect-src 'self' " +
-      origin.replace(/^http/, 'ws'),
-  )
+  res.setHeader('Content-Security-Policy', pagePolicy(origin))
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' })
     res.end()
@@ -87,7 +86,8 @@ server.on('upgrade', (req, socket, head) => {
   socket.on('error', () => socket.destroy())
   const expected = originFor(req.headers.host)
   const site = req.headers['sec-fetch-site']
-  if (!expected || Array.isArray(site) || !sameOrigin(expected, req.headers.origin, site)) {
+  const fromSite = !!siteOrigin && req.headers.origin === siteOrigin
+  if (!expected || Array.isArray(site) || !(fromSite || sameOrigin(expected, req.headers.origin, site))) {
     socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
     return
   }

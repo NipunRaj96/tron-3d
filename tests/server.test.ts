@@ -7,7 +7,9 @@ import { WebSocket } from 'ws'
 
 let server: ChildProcess, port: string
 before(async () => {
-  server = spawn(process.execPath, ['server.ts'], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1' } })
+  server = spawn(process.execPath, ['server.ts'], {
+    env: { ...process.env, PORT: '0', HOST: '127.0.0.1', SITE_ORIGIN: 'https://site.example/' },
+  })
   let log = ''
   for await (const chunk of server.stdout!) {
     log += chunk
@@ -53,6 +55,21 @@ test('A refused upgrade that resets early leaves the server running', async () =
   }
   assert.equal(server.exitCode, null)
   assert.ok((await fetch('http://127.0.0.1:' + port + '/missing')).status === 404)
+})
+
+test('Only the named static site may open rooms from another address', async () => {
+  const visit = async (origin: string) => {
+    const ws = new WebSocket('ws://127.0.0.1:' + port + '/play', {
+      origin,
+      headers: { 'sec-fetch-site': 'cross-site' },
+    })
+    const opened = await new Promise((r) => ws.once('open', () => r(true)).once('error', () => r(false)))
+    ws.terminate()
+    return opened
+  }
+  assert.equal(await visit('https://site.example'), true)
+  for (const other of ['https://site.example.evil.test', 'http://site.example', 'null'])
+    assert.equal(await visit(other), false)
 })
 
 test('A host who drops while sharing the invite keeps the room and the seat', async () => {

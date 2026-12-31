@@ -15,6 +15,18 @@ export function sameOrigin(expected: string, origin?: string | null, site?: stri
   return (origin == null || origin === expected) && (site == null || site === 'same-origin')
 }
 
+// Where the browser may open rooms: its own address, plus the game server's
+// when the site is hosted apart from it.
+export function pagePolicy(server: string) {
+  return (
+    securityHeaders['content-security-policy'] +
+    "; frame-ancestors 'none'; connect-src 'self' " +
+    server +
+    ' ' +
+    server.replace(/^http/, 'ws')
+  )
+}
+
 const lobbyActions = new Set(['ready', 'name', 'fill', 'side'])
 const commands = new Set(['create', 'queue', 'join', 'resume', 'leave', ...lobbyActions])
 const counter = (value: unknown): value is number =>

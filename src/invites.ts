@@ -2,13 +2,13 @@ import type { Lobby } from './network.ts'
 
 // Parse a pasted invite locally. Never follow an arbitrary link or forward
 // its other query parameters to the room service.
-export function roomCode(raw: string, origin: string) {
+export function roomCode(raw: string, ...origins: string[]) {
   // Shared text can wrap the link in a sentence.
   let value = /https?:\/\/\S+/i.exec(raw)?.[0] ?? raw.trim()
   if (/^https?:\/\//i.test(value)) {
     try {
       const link = new URL(value)
-      if (link.origin !== origin || link.pathname !== '/' || link.username || link.password) return ''
+      if (!origins.includes(link.origin) || link.pathname !== '/' || link.username || link.password) return ''
       value = link.searchParams.get('room') ?? ''
     } catch {
       return ''

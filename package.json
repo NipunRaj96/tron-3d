@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node scripts/dev-site.mjs",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "VITE_ROOMS=https://tron-3d.onrender.com npm run build",
     "start": "node server.ts",
     "test": "node --test tests/*.test.ts",
     "portable": "node scripts/portable.mjs",

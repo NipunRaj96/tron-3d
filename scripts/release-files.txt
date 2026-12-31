@@ -126,3 +126,16 @@ vite.config.js
 worker/index.ts
 worker/rooms.ts
 worker/security.ts
+guide.html
+site/404.html
+site/favicon.png
+site/head.html
+site/robots.txt
+site/share.jpg
+site/sitemap.xml
+src/guide.css
+src/assets/guide/blade.webp
+src/assets/guide/death.webp
+src/assets/guide/gp.webp
+src/assets/guide/sumo.webp
+src/assets/guide/trail.webp

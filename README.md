@@ -1,5 +1,7 @@
 # Tron:3D v0.12
 
+**[Play Tron 3D free in your browser](https://tron-3d.pages.dev)**
+
 Race a light bike across a city, trap your rivals in a bowl or shove them out of a shrinking safe zone. Choose from ten modes and sixteen maps. Play alone, against bots or with up to seven friends in a WebGL 2 browser. A Node.js server and an offline edition are included.
 
 **For Death Race**, select **Mode → Death Race → Play**. Skybreak is selected automatically. Under **Rivals**, select **2 v 2 bots** for four bikes on the starting line. To race friends on the same course, choose Skybreak and then **Play with friends**.
@@ -242,7 +244,7 @@ The garage uses a CC0 panorama by Sergej Majboroda. The interface uses Anton fro
 
 Rooms live in the memory of one process, so run exactly one instance. If you add a custom domain, set `PUBLIC_ORIGIN` to it, for example `https://play.example.com`. The server refuses WebSocket connections from any other origin.
 
-**Cloudflare Pages for the site, Render for rooms.** The site and bot matches then open at once while the server sleeps. Create a Pages project from this repository with the build command `npm run build:pages` and the output folder `dist`. In a fork, change `VITE_ROOMS` in [package.json](package.json) to your server's address. On the server set `SITE_ORIGIN` to the Pages address, and it sends visitors there. Deploy both from the same commit, because they share the game rules.
+**Cloudflare Pages for the site, Render for rooms.** The site and bot matches then open at once while the server sleeps. Create a Pages project from this repository with the build command `npm run build:pages` and the output folder `dist`. In a fork, change `VITE_ROOMS` in [package.json](package.json) to your server's address, and the site address in `site/` and [guide.html](guide.html). On the server set `SITE_ORIGIN` to the Pages address, and it sends visitors there. Deploy both from the same commit, because they share the game rules.
 
 **Any other Node.js host** works with the commands above. Set `HOST=0.0.0.0` and `PUBLIC_ORIGIN`, and allow WebSocket upgrades at `/play`.
 

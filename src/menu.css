@@ -93,6 +93,15 @@ h1 {
   margin: 0 0 clamp(18px, 4vh, 58px) -1%;
   width: min(98%, 52vh);
 }
+h1 span {
+  display: block;
+  margin: 0.5em 0 0 3%;
+  font:
+    700 clamp(13px, 2vh, 19px) Barlow,
+    sans-serif;
+  white-space: nowrap;
+  color: #e2e3e3;
+}
 .wordmark {
   display: block;
   width: 100%;
@@ -315,12 +324,20 @@ h1 {
   gap: clamp(24px, 2.6vw, 60px);
   border-top: var(--line);
 }
-#home footer button {
+#home footer :is(button, #guideLink) {
   height: 42px;
   font-size: clamp(15px, 1.15vw, 19px);
   color: #e2e3e3;
 }
-#home footer button:hover {
+#guideLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 700;
+  text-decoration: none;
+}
+#home footer :is(button, #guideLink):hover {
   color: var(--gold);
 }
 #home footer .icon {
@@ -468,7 +485,7 @@ dialog h2 {
   #home footer {
     padding-top: 0;
   }
-  #home footer button {
+  #home footer :is(button, #guideLink) {
     height: 36px;
     font-size: 14px;
   }
@@ -487,7 +504,7 @@ dialog h2 {
   #home footer {
     gap: 12px;
   }
-  #home footer button {
+  #home footer :is(button, #guideLink) {
     font-size: 13px;
     gap: 5px;
   }
@@ -512,7 +529,7 @@ dialog h2 {
     gap: 0;
     justify-content: space-between;
   }
-  #home footer button {
+  #home footer :is(button, #guideLink) {
     flex-direction: column;
     min-width: 52px;
     gap: 2px;
@@ -546,8 +563,12 @@ dialog h2 {
     margin: 0;
   }
   h1 {
-    top: max(59px, 8vh);
-    width: min(39vw, 26vh);
+    top: max(50px, 6.6vh);
+    width: min(32vw, 18.5vh);
+  }
+  h1 span {
+    margin: 0.35em -50% 0;
+    text-align: center;
   }
   .choose {
     bottom: max(10vh, 66px);
@@ -604,7 +625,7 @@ dialog h2 {
   #home #play {
     height: 41px;
   }
-  #home footer button {
+  #home footer :is(button, #guideLink) {
     height: 32px;
   }
 }
@@ -772,7 +793,7 @@ dialog h2 {
     padding: 12px 8px;
     gap: 9px;
   }
-  #home footer button {
+  #home footer :is(button, #guideLink) {
     flex-direction: column;
     min-width: 49px;
     gap: 3px;

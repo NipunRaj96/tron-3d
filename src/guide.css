@@ -1,0 +1,128 @@
+@import '@fontsource/barlow/latin-500.css';
+@import '@fontsource/barlow/latin-700.css';
+@font-face {
+  font-family: Anton;
+  font-display: swap;
+  src: url('./assets/anton.woff2') format('woff2');
+}
+:root {
+  font:
+    500 18px/1.6 Barlow,
+    sans-serif;
+  color: #dfe4e8;
+  background: #07090d;
+  color-scheme: dark;
+  --gold: #ffbc39;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+header,
+main,
+footer {
+  max-width: 800px;
+  margin: auto;
+  padding: 20px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+a {
+  color: var(--gold);
+}
+:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}
+h1,
+h2,
+.logo,
+.play {
+  font-family: Anton, sans-serif;
+  font-weight: 400;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+h1,
+h2,
+h3,
+b,
+dt {
+  color: #faf9f4;
+}
+h1 {
+  font-size: clamp(38px, 8vw, 64px);
+  margin: 28px 0 16px;
+}
+h2 {
+  font-size: 30px;
+  margin: 56px 0 16px;
+}
+h3 {
+  margin: 24px 0 0;
+  font-size: 19px;
+}
+h3 + p {
+  margin-top: 4px;
+}
+.lead {
+  font-size: 21px;
+}
+.logo {
+  font-size: 28px;
+  font-style: italic;
+  color: #faf9f4;
+  text-decoration: none;
+}
+.logo b {
+  font-weight: 400;
+  color: var(--gold);
+}
+.play {
+  display: inline-block;
+  padding: 12px 26px;
+  background: var(--gold);
+  color: #101216;
+  text-decoration: none;
+}
+.play:hover {
+  background: #ffd070;
+}
+.big {
+  margin-top: 40px;
+  padding: 16px 44px;
+  font-size: 24px;
+}
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 20px 0;
+}
+dt {
+  font-weight: 700;
+  margin-top: 14px;
+}
+dd {
+  margin: 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  padding: 10px 12px 10px 0;
+  border-bottom: 1px solid #ecf0f329;
+}
+footer {
+  margin-top: 40px;
+  font-size: 15px;
+  color: #a9b3bb;
+}

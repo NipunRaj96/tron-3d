@@ -25,7 +25,7 @@ const html = output
   .source.replace(/<script [^>]*src="[^"]+"[^>]*><\/script>/, () => '<script type="module">' + js + '</script>')
   .replace(/<link [^>]*href="[^"]+\.css"[^>]*>/, () => '<style>' + css + '</style>')
   .replace('</body>', () => '<pre hidden id="third-party-notices">' + notices + '</pre></body>')
-  .replace('Light Cycle Arena</title>', 'Offline Edition</title>')
+  .replace('Free Online Light Cycle Bike Game</title>', 'Offline Edition</title>')
 assert.ok(html.includes(js) && html.includes(css) && !html.includes('/assets/'))
 const name = 'Tron-3D-v012-offline.html'
 writeFileSync(name, html)

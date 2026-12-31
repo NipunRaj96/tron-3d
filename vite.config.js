@@ -1,9 +1,17 @@
+import { readFileSync, readdirSync } from 'node:fs'
 import { pagePolicy, securityHeaders } from './worker/security.ts'
 
-// A static host has no server to set headers, so ship them with the files.
+// The static copy is the public site: it ships its own headers, and the page
+// details, guide and files in site/ that search engines and shared links use.
 const server = process.env.VITE_ROOMS
 const staticHost = {
   name: 'static-host',
+  transformIndexHtml(html, { path }) {
+    if (path !== '/index.html') return html
+    return html
+      .replace(/<link\s+rel="icon"[^]*?\/>/, () => readFileSync('site/head.html', 'utf8').trim())
+      .replace('<!-- guide link -->', '<a id="guideLink" href="/guide"><span data-icon="flag"></span>Guide</a>')
+  },
   generateBundle() {
     const headers = { ...securityHeaders, 'content-security-policy': pagePolicy(server) }
     const lines = Object.entries(headers).map(([name, value]) => '  ' + name + ': ' + value)
@@ -13,12 +21,10 @@ const staticHost = {
       source:
         ['/*', ...lines, '/assets/*', '  cache-control: public, max-age=31536000, immutable'].join('\n') + '\n',
     })
-    // Without this page Cloudflare answers every unknown path with the game.
-    this.emitFile({
-      type: 'asset',
-      fileName: '404.html',
-      source: '<!doctype html><title>Tron:3D</title><p>Page not found. <a href="/">Open Tron:3D</a></p>\n',
-    })
+    // Without 404.html Cloudflare answers every unknown path with the game.
+    for (const fileName of readdirSync('site'))
+      if (fileName !== 'head.html')
+        this.emitFile({ type: 'asset', fileName, source: readFileSync('site/' + fileName) })
   },
 }
 export default {
@@ -26,6 +32,7 @@ export default {
   plugins: server ? [staticHost] : [],
   build: {
     rollupOptions: {
+      input: server ? ['index.html', 'guide.html'] : 'index.html',
       output: {
         // Keep the renderer cached between game updates.
         manualChunks(id) {

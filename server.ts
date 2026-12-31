@@ -47,7 +47,13 @@ const server = createServer((req, res) => {
     res.end()
     return
   }
-  const url = (req.url || '').split('?')[0]
+  const [url, query] = (req.url || '').split('?')
+  // One address for players. Old links and invites carry on to the static site.
+  if (siteOrigin && (url === '/' || url === '/index.html')) {
+    res.writeHead(302, { Location: siteOrigin + '/' + (query ? '?' + query : ''), 'Cache-Control': 'no-cache' })
+    res.end()
+    return
+  }
   const path = join(dir, url === '/' ? 'index.html' : url)
   const type = types[extname(path)]
   // The managed build can share dist/ with private deployment artifacts.

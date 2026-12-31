@@ -72,6 +72,14 @@ test('Only the named static site may open rooms from another address', async () 
     assert.equal(await visit(other), false)
 })
 
+test('The old address sends players and invites to the static site', async () => {
+  for (const path of ['/', '/?room=ABCDEF02', '/index.html']) {
+    const reply = await fetch('http://127.0.0.1:' + port + path, { redirect: 'manual' })
+    assert.equal(reply.status, 302)
+    assert.equal(reply.headers.get('location'), 'https://site.example' + path.replace('index.html', ''))
+  }
+})
+
 test('A host who drops while sharing the invite keeps the room and the seat', async () => {
   const host = await rider({ type: 'create', count: 2, threeLives: true, name: 'Host' })
   const { code, ticket } = await host.next(lobby)

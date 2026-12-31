@@ -139,3 +139,5 @@ src/assets/guide/death.webp
 src/assets/guide/gp.webp
 src/assets/guide/sumo.webp
 src/assets/guide/trail.webp
+site/_redirects
+site/google6d15697653c036d8.html

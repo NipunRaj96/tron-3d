@@ -820,7 +820,9 @@ export class View {
       const rush = this.steady ? 0 : T.MathUtils.smoothstep(rideSpeed(b, !!game.sumo), 16, 250 / 3.6)
       // Wind buffeting builds over the last third of the speed range. Shake the
       // aim, not the position, so the camera never clips the road.
-      const shake = b.air || game.status !== 'race' ? 0 : rush ** 4 * 0.034
+      // The aim line is 1 m long in first person and about 10 m behind the bike.
+      // Scale by it so both views turn by the same small angle.
+      const shake = b.air || game.status !== 'race' ? 0 : rush ** 4 * 0.0033 * dir.length()
       this.buffet += dt * 60
       dir
         .addScaledVector(up, shake * (Math.sin(this.buffet * 0.83) + 0.6 * Math.sin(this.buffet * 1.61)))
